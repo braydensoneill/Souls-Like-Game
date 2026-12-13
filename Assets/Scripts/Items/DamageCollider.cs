@@ -72,6 +72,9 @@ namespace BON
 
                 if (enemyStats != null)
                 {
+                    if (characterManager is PlayerManager _attacker)
+                        _attacker.MarkInCombat();
+
                     enemyStats.TakeHealthDamage(CurrentWeaponDamage);
                 }
             }

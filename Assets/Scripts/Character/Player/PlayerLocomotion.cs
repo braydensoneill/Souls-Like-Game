@@ -277,7 +277,10 @@ namespace BON
                 speed = _sprintSpeed;
                 playerManager.isSprinting = true;
                 moveDirection *= speed;
-                playerStats.TakeStaminaDamage(sprintCost * delta);
+
+                // Sprinting only costs stamina in combat
+                if (playerManager.isInCombat)
+                    playerStats.TakeStaminaDamage(sprintCost * delta);
             }
 
             else
@@ -735,8 +738,8 @@ namespace BON
             if (playerAnimatorHandler.animator.GetBool("isInteracting") || playerManager.isAirborne)
                 return;
 
-            // Unless the player has insufficient stamina
-            if (playerStats.stamina_Current <= 0)
+            // Unless the player has insufficient stamina (jumping is free out of combat)
+            if (playerManager.isInCombat && playerStats.stamina_Current <= 0)
                 return;
 
             _jumpBufferedAt = float.NegativeInfinity;
@@ -766,7 +769,8 @@ namespace BON
 
             BecomeAirborne();
 
-            playerStats.TakeStaminaDamage(jumpStaminaCost);
+            if (playerManager.isInCombat)
+                playerStats.TakeStaminaDamage(jumpStaminaCost);
         }
         #endregion
     }

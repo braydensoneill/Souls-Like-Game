@@ -36,6 +36,15 @@ namespace BON
         public bool isBlockingRightHand;
         public bool isBlockingTwoHand;
 
+        [Header("Combat State")]
+        [Tooltip("Out of combat, sprinting and jumping cost no stamina")]
+        public bool isInCombat;
+        [Tooltip("Enemies targeting the player within this distance (metres) keep the player in combat")]
+        [SerializeField] private float _combatRadius = 25f;
+        [Tooltip("Seconds combat lingers after the last threat, so a brief gap doesn't flip stamina costs on and off")]
+        [SerializeField] private float _combatLingerTime = 4f;
+        private float _lastCombatTime = float.NegativeInfinity;
+
         protected override void Awake()
         {
             base.Awake(); // Calls the character maanger awake function
@@ -67,6 +76,7 @@ namespace BON
             animator.SetBool("isDead", playerStats.isDead);
 
             SetIsBlocking(); // This may need to go somewhere else for readability
+            UpdateCombatState();
 
             inputManager.flag_Roll = false;
             inputManager.flag_Sprint = false;
@@ -134,6 +144,29 @@ namespace BON
                 isBlocking = false;
 
             return isBlocking;
+        }
+
+        // Called when the player deals or takes damage
+        public void MarkInCombat()
+        {
+            _lastCombatTime = Time.time;
+        }
+
+        private void UpdateCombatState()
+        {
+            float _radiusSqr = _combatRadius * _combatRadius;
+
+            foreach (EnemyManager _enemy in EnemyManager.active)
+            {
+                if (_enemy.IsTargeting(playerStats) &&
+                    (_enemy.transform.position - transform.position).sqrMagnitude <= _radiusSqr)
+                {
+                    _lastCombatTime = Time.time;
+                    break;
+                }
+            }
+
+            isInCombat = Time.time - _lastCombatTime <= _combatLingerTime;
         }
 
         #region Player Interactions

@@ -88,6 +88,8 @@ namespace BON
 
         public void TakeHealthDamage(float _amount)
         {
+            playerManager.MarkInCombat();
+
             if (playerManager.isInvulnerable)
                 return;
 
@@ -109,6 +111,8 @@ namespace BON
 
         public void TakeHealthDamageNoAnimation(int _amount)
         {
+            playerManager.MarkInCombat();
+
             if (isDead)
                 return;
 
@@ -126,6 +130,9 @@ namespace BON
         {
             stamina_Current -= _amount;
             stamina_Bar.SetCurrentBarValue(stamina_Current);
+
+            // Spending stamina restarts the regeneration delay
+            stamina_Regeneration_Timer_Current = 0;
 
             if (stamina_Current <= 0)
                 stamina_Current = 0;

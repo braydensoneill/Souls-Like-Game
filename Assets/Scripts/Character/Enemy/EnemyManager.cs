@@ -36,6 +36,24 @@ namespace BON
         [Header("Loot (TEMP)")]
         public bool goldAwarded; // temp - will probably add 'coins' object to loot manually
 
+        // Every enabled enemy, so the player can check for threats without searching the scene each frame
+        public static readonly List<EnemyManager> active = new List<EnemyManager>();
+
+        public bool IsTargeting(CharacterStats target)
+        {
+            return !enemyStats.isDead && currentTarget == target;
+        }
+
+        private void OnEnable()
+        {
+            active.Add(this);
+        }
+
+        private void OnDisable()
+        {
+            active.Remove(this);
+        }
+
         protected override void Awake()
         {
             base.Awake(); // Calls the character maanger awake function

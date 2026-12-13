@@ -188,13 +188,16 @@ namespace BON
             {
                 timer_Roll_Input += _delta;
 
-                if (playerStats.stamina_Current <= 0)
+                // Out of combat sprinting is free, so an empty bar doesn't stop it
+                bool _sprintIsFree = !playerManager.isInCombat;
+
+                if (playerStats.stamina_Current <= 0 && !_sprintIsFree)
                 {
                     input_B = false;
                     flag_Sprint = false;
                 }
 
-                if (moveAmount > 0.5f && playerStats.stamina_Current > 0)
+                if (moveAmount > 0.5f && (playerStats.stamina_Current > 0 || _sprintIsFree))
                 {
                     flag_Sprint = true;
                 }
