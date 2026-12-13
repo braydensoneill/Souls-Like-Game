@@ -251,7 +251,7 @@ namespace BON
             return Vector3.ClampMagnitude(forward * inputManager.vertical + right * inputManager.horizontal, 1f);
         }
 
-        private bool WantsSprint => !_combatInputHeld && !playerManager.isBlocking &&
+        private bool WantsSprint => !_combatInputHeld && !playerAttacker.IsAttacking && !playerManager.isBlocking &&
             inputManager.flag_Sprint && inputManager.moveAmount > 0.5f &&
             (!playerManager.isInCombat || playerStats.stamina_Current > 0);
 
@@ -260,8 +260,9 @@ namespace BON
             float amount = inputManager.moveAmount;
             if (WantsSprint)
                 return _sprintSpeed;
-            return amount <= 0.5f ? _walkSpeed * (amount / 0.5f)
+            float speed = amount <= 0.5f ? _walkSpeed * (amount / 0.5f)
                 : Mathf.Lerp(_walkSpeed, _movementSpeed, (amount - 0.5f) / 0.5f);
+            return speed * playerAttacker.MovementSpeedMultiplier;
         }
 
         // Turns the player toward the crosshair and switches to camera-relative movement for _strafeDuration.
@@ -305,7 +306,8 @@ namespace BON
             // Read the animator directly: playerManager.isInteracting is only refreshed in Update,
             // so it lags behind an action (roll/jump) started earlier this frame.
             // In the air, HandleFalling owns the rigidbody.
-            if (playerAnimatorHandler.animator.GetBool("isInteracting") || playerManager.isAirborne)
+            if (playerManager.isAirborne ||
+                (playerAnimatorHandler.animator.GetBool("isInteracting") && !playerAttacker.IsAttacking))
             {
                 playerManager.isSprinting = false;
                 return;
@@ -329,6 +331,7 @@ namespace BON
             // travel in CHARACTER space so the feet agree with motion while turning, on
             // entering strafe mode, and when its timer expires. No direction snapping.
             Vector3 local = myTransform.InverseTransformDirection(GetMovementInput());
+            local *= playerAttacker.MovementSpeedMultiplier;
             playerAnimatorHandler.UpdateAnimatorValues(local.z, local.x, WantsSprint);
         }
 

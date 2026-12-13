@@ -92,6 +92,58 @@ class AnimationContracts(unittest.TestCase):
         self.assertNotIn("_rightTriggerHeld", manager)
         self.assertNotIn("_leftTriggerHeld", manager)
 
+    def test_melee_movement_has_one_owner_and_preserves_other_action_locks(self):
+        motor = (ASSETS / "Scripts/Character/Player/PlayerLocomotion.cs").read_text()
+        movement = motor.split("public void HandleMovement(float delta)")[1].split("public void UpdateLocomotionAnimation()")[0]
+        self.assertIn('if (playerManager.isAirborne ||', movement)
+        self.assertIn('(playerAnimatorHandler.animator.GetBool("isInteracting") && !playerAttacker.IsAttacking)', movement)
+        self.assertIn('if (playerStats.isDead)', movement)
+        self.assertIn('GetMovementInput().normalized * GetGroundSpeed()', movement)
+        self.assertIn('Vector3.ProjectOnPlane(moveDirection, _normalVector)', movement)
+        handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
+        root = handler.split("private void OnAnimatorMove()")[1]
+        self.assertRegex(root, r"if \(playerAttacker != null && playerAttacker.IsAttacking\)\s+return;")
+        self.assertLess(root.index("playerAttacker.IsAttacking"), root.index("animator.deltaPosition"))
+        self.assertIn('playerLocomotion.landingCarryVelocity', root)
+        self.assertIn('playerLocomotion.rigidbody.linearVelocity = _velocity', root)
+
+    def test_attack_slowdown_is_tunable_and_never_uses_sprint_speed(self):
+        attacker = (ASSETS / "Scripts/Character/Player/PlayerAttacker.cs").read_text()
+        light = float(re.search(r"_lightAttackMovementMultiplier = ([\d.]+)f", attacker)[1])
+        heavy = float(re.search(r"_heavyAttackMovementMultiplier = ([\d.]+)f", attacker)[1])
+        self.assertEqual(light, 0.5)
+        self.assertEqual(heavy, 0.35)
+        self.assertIn('Mathf.Clamp(_isHeavyAttack ? _heavyAttackMovementMultiplier : _lightAttackMovementMultiplier, 0.1f, 1f)', attacker)
+        self.assertRegex(attacker, r"MovementSpeedMultiplier => IsAttacking\s+\?.*?\s+: 1f;")
+        self.assertIn('bool isHeavy = false)', attacker)
+        self.assertIn('_isHeavyAttack = isHeavy;', attacker)
+        self.assertIn('PlayAttack(weapon.OH_Heavy_Attack_01, weapon, false, true)', attacker)
+        motor = (ASSETS / "Scripts/Character/Player/PlayerLocomotion.cs").read_text()
+        sprint = motor.split('private bool WantsSprint =>')[1].split(';')[0]
+        self.assertIn('!playerAttacker.IsAttacking', sprint)
+        speed = motor.split('private float GetGroundSpeed()')[1].split('public void EnterStrafeMode()')[0]
+        self.assertIn('return speed * playerAttacker.MovementSpeedMultiplier;', speed)
+        self.assertIn('_walkSpeed * (amount / 0.5f)', speed)
+        animation = motor.split('public void UpdateLocomotionAnimation()')[1].split('private bool IsBuffered')[0]
+        self.assertIn('local *= playerAttacker.MovementSpeedMultiplier;', animation)
+
+    def test_attack_movement_ownership_ends_on_interrupt_and_disable(self):
+        attacker = (ASSETS / "Scripts/Character/Player/PlayerAttacker.cs").read_text()
+        ownership = attacker.split('public bool IsAttacking =>')[1].split(';')[0]
+        for gate in ('_phase != AttackPhase.None', 'isActiveAndEnabled', '_animator.enabled',
+                     '!playerStats.isDead', '_animator.GetBool("isInteracting")',
+                     'Time.frameCount == _attackStartFrame', 'IsAttackStateCurrent()'):
+            self.assertIn(gate, ownership)
+        current = attacker.split('private bool IsAttackStateCurrent()')[1].split('public bool OwnsAttackEvent')[0]
+        self.assertIn('GetNextAnimatorStateInfo', current)
+        self.assertIn('state.fullPathHash == _attackStateHash', current)
+        end = attacker.split('public void EndAttack()')[1].split('private void TrackAttack()')[0]
+        self.assertIn('_phase = AttackPhase.None;', end)
+        self.assertIn('CloseAllDamageColliders()', end)
+        handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
+        play = handler.split('public override void PlayTargetAnimation(')[1].split('public bool IsRightFootPlanted()')[0]
+        self.assertIn('playerAttacker.EndAttack()', play)
+
     def test_held_combat_prevents_sprint_override(self):
         source = (ASSETS / "Scripts/Character/Player/PlayerLocomotion.cs").read_text()
         self.assertIn("isStrafing => _combatInputHeld ||", source)
@@ -139,6 +191,54 @@ class AnimationContracts(unittest.TestCase):
             if name == "Equipment Left": self.assertEqual([i for i,v in enumerate(parts) if v], [5,7,11])
         self.assertLess(names.index("Ready Arms"), names.index("Upper Body"))
         self.assertLess(names.index("Upper Body"), names.index("Equipment Right"))
+
+    def test_ready_arms_use_weapon_idles_not_guard_loops(self):
+        states = re.findall(r"m_State: \{fileID: (-?\d+)\}", self.blocks["8100000000000400"])
+        self.assertEqual(len(states), 2)
+        expected = {"Ready_OneHand": "OH_Idle_01", "Ready_TwoHand": "TH_Idle_01"}
+        for sid in states:
+            state = self.blocks[sid]
+            name = re.search(r"m_Name: (\w+)", state)[1]
+            with self.subTest(state=name):
+                # The previous motions resolved to straight_sword_*_guard_idle_01.
+                # Cosmetic readiness must not blend into a blocking pose.
+                guid = re.search(r"m_Motion: \{fileID: 7400000, guid: (\w+)", state)[1]
+                clip = Path(str(self.meta[guid])[:-5]).read_text()
+                self.assertIn(f"m_Name: {expected[name]}\n", clip)
+                self.assertIn("m_LoopTime: 1", clip)
+                self.assertIn("m_Events: []", clip)
+                self.assertIn("m_StateMachineBehaviours: []", state)
+                self.assertIn("m_Speed: 1\n", state)
+                self.assertIn("m_TimeParameterActive: 0", state)
+
+                # Inspect the referenced clip, not just its name: both upper arms
+                # stay lowered throughout the authored keys and close the loop.
+                curves = clip.split("  m_FloatCurves:")[1].split("  m_PPtrCurves:")[0]
+                for arm in ("Left", "Right"):
+                    curve = next(b for b in curves.split("  - curve:")[1:]
+                                 if f"attribute: {arm} Arm Down-Up\n" in b)
+                    values = list(map(float, re.findall(r"\n\s+value: ([-\d.eE+]+)", curve)))
+                    self.assertGreater(len(values), 1)
+                    self.assertTrue(all(math.isfinite(v) and -1 <= v < -0.35 for v in values))
+                    self.assertAlmostEqual(values[0], values[-1], delta=0.001)
+
+    def test_ready_arms_remain_a_bounded_idle_only_player_overlay(self):
+        layers = self.blocks["9100000"].split("  m_AnimatorLayers:")[1].split("  - serializedVersion: 5")[1:]
+        layer = next(b for b in layers if "m_Name: Ready Arms\n" in b)
+        self.assertIn("m_BlendingMode: 0", layer)  # Override, never additive.
+        self.assertIn("m_DefaultWeight: 0", layer)  # Enemies must remain opt-out.
+        self.assertIn("m_IKPass: 0", layer)
+        slots = (ASSETS / "Scripts/Character/Player/PlayerWeaponSlotManager.cs").read_text()
+        posture = slots.split("private void UpdateArmPosture(bool immediate)")[1].split("private void ResetPresentation")[0]
+        self.assertIn('twoHanded ? "Ready Arms.Ready_TwoHand" : "Ready Arms.Ready_OneHand"', posture)
+        self.assertRegex(posture, r"if \(_readyPoseHash != readyHash\)\s*\{\s*"
+                         r"animator.CrossFadeInFixedTime\(readyHash, _armPostureBlendTime, _readyArmsLayer\);")
+        self.assertIn("relaxed || !armed ? 0f : 1f - Mathf.SmoothStep(0f, 1f, gait / 0.5f)", posture)
+        self.assertIn("Mathf.Lerp(animator.GetLayerWeight(_readyArmsLayer), readyWeight, blend)", posture)
+        for legacy in ("Right Arm", "Left Arm"):
+            self.assertIn(f'SetLayerWeightIfExists("{legacy}", 0f)', posture)
+        self.assertNotIn("_upperBodyLayer", posture)  # Guard keeps its independent priority.
+        self.assertNotIn("SetBool(", posture)
 
     def test_equipment_states_reference_authored_nonlooping_reaches(self):
         for sm in ("8100000000000100", "8100000000000200"):

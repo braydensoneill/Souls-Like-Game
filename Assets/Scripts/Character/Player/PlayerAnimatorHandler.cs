@@ -402,6 +402,10 @@ namespace BON
             if (playerManager.isAirborne)
                 return;
 
+            // Melee translation belongs to the ground motor, not the clip's lunge.
+            if (playerAttacker != null && playerAttacker.IsAttacking)
+                return;
+
             float _delta = Time.deltaTime;
             if (_delta <= 0)
                 return;

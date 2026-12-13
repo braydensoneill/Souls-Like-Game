@@ -39,8 +39,15 @@ namespace BON
         [Tooltip("Seconds an attack press is remembered while another action plays, so it fires as soon as possible")]
         [SerializeField] private float _attackBufferTime = 0.3f;
 
+        [Header("Attack Movement")]
+        [Tooltip("Fraction of non-sprint movement speed retained during a light attack (2.5 m/s at a 5 m/s run)")]
+        [Range(0.1f, 1f)] [SerializeField] private float _lightAttackMovementMultiplier = 0.5f;
+        [Tooltip("Fraction of non-sprint movement speed retained during a heavy attack (1.75 m/s at a 5 m/s run)")]
+        [Range(0.1f, 1f)] [SerializeField] private float _heavyAttackMovementMultiplier = 0.35f;
+
         private enum AttackPhase { None, Windup, Active, Recovery }
         private AttackPhase _phase;
+        private bool _isHeavyAttack;
         private Animator _animator;
         private int _overrideLayerIndex;
         private int _attackStateHash;
@@ -53,6 +60,16 @@ namespace BON
         private WeaponItem _comboWeapon;
         private bool _comboIsLeft;
         private static readonly int AttackSpeed = Animator.StringToHash("AttackSpeed");
+
+        // Cover the request frame before the Animator evaluates the cross-fade.
+        // Afterwards the destination state owns movement, including interruptions.
+        public bool IsAttacking => _phase != AttackPhase.None && isActiveAndEnabled &&
+            _animator.enabled && !playerStats.isDead && _animator.GetBool("isInteracting") &&
+            (Time.frameCount == _attackStartFrame || IsAttackStateCurrent());
+
+        public float MovementSpeedMultiplier => IsAttacking
+            ? Mathf.Clamp(_isHeavyAttack ? _heavyAttackMovementMultiplier : _lightAttackMovementMultiplier, 0.1f, 1f)
+            : 1f;
 
         // Roll/jump may cut the attack short once the swing has finished
         public bool CanDodgeCancel => _phase == AttackPhase.Recovery && IsAttackStateCurrent();
@@ -98,7 +115,7 @@ namespace BON
 
         #region Attack Pacing
         // Starts an attack trimmed and sped up, and turns the player toward the crosshair
-        private void PlayAttack(string stateName, WeaponItem weapon, bool isLeft)
+        private void PlayAttack(string stateName, WeaponItem weapon, bool isLeft, bool isHeavy = false)
         {
             if (string.IsNullOrEmpty(stateName) || playerStats.isDead || playerManager.isAirborne)
                 return;
@@ -137,6 +154,7 @@ namespace BON
             _animator.CrossFadeInFixedTime(stateHash, _attackBlendIn, _overrideLayerIndex, trimSeconds);
 
             _phase = AttackPhase.Windup;
+            _isHeavyAttack = isHeavy;
             _attackStateHash = stateHash;
             _attackStartFrame = Time.frameCount;
             _animator.SetFloat(AttackSpeed, Mathf.Max(0.1f, _windupSpeed));
@@ -328,7 +346,7 @@ namespace BON
 
             else
             {
-                PlayAttack(weapon.OH_Heavy_Attack_01, weapon, false);
+                PlayAttack(weapon.OH_Heavy_Attack_01, weapon, false, true);
             }
         }
 
