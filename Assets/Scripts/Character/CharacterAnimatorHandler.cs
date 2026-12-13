@@ -9,12 +9,12 @@ namespace BON
         public Animator animator;
         public bool canRotate;
 
-        public void PlayTargetAnimation(string targetAnim, bool isInteracting, bool canRotate = false)
+        public void PlayTargetAnimation(string targetAnim, bool isInteracting, bool canRotate = false, float transitionDuration = 0.2f)
         {
             animator.applyRootMotion = isInteracting;
             animator.SetBool("canRotate", canRotate);
             animator.SetBool("isInteracting", isInteracting);
-            animator.CrossFade(targetAnim, 0.2f);
+            animator.CrossFade(targetAnim, transitionDuration);
         }
 
         public void CanRotate()

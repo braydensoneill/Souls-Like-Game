@@ -1394,7 +1394,7 @@ MonoBehaviour:
   _walkSpeed: 1
   _sprintSpeed: 7
   _rotationSpeed: 10
-  _fallSpeed: 400
+  _fallSpeed: 20
   _fallForce: 10
   characterCollider: {fileID: 2753865172430565591}
   characterCollisionBlockerCollider: {fileID: 2753865173484773249}

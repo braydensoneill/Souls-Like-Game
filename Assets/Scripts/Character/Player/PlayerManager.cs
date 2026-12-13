@@ -72,9 +72,11 @@ namespace BON
             inputManager.flag_Sprint = false;
             inputManager.TickInput(delta);
 
+            playerLocomotion.HandleLandingRecovery(delta);
             playerAnimatorHandler.canRotate = animator.GetBool("canRotate");
             playerLocomotion.HandleRollingAndSprinting(delta);
             playerLocomotion.HandleJumping();
+            playerLocomotion.HandleActionCancel();
 
             playerStats.PassiveRegenerateHealth();
             playerStats.PassiveRegenerateStamina();
@@ -90,7 +92,6 @@ namespace BON
             float delta = Time.fixedDeltaTime;
 
             playerLocomotion.HandleMovement(delta);
-            playerLocomotion.HandleRollingAndSprinting(delta);
             playerLocomotion.HandleFalling(delta, playerLocomotion.moveDirection);
             playerLocomotion.HandleRotation(delta);
         }
