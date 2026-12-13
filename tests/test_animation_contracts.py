@@ -126,6 +126,12 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn('_walkSpeed * (amount / 0.5f)', speed)
         animation = motor.split('public void UpdateLocomotionAnimation()')[1].split('private bool IsBuffered')[0]
         self.assertIn('local *= playerAttacker.MovementSpeedMultiplier;', animation)
+        rotation = motor.split('public void HandleRotation(float _delta)')[1].split('private Vector3 GetCameraForward()')[0]
+        self.assertIn('!playerAttacker.IsAttacking))', rotation)
+        self.assertIn('_animator.SetBool("canRotate", true);', attacker)
+        handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
+        stop_rotation = handler.split('public override void StopRotation(AnimationEvent evt)')[1].split('public void EnableCombo')[0]
+        self.assertIn('!playerAttacker.IsAttacking', stop_rotation)
 
     def test_attack_movement_ownership_ends_on_interrupt_and_disable(self):
         attacker = (ASSETS / "Scripts/Character/Player/PlayerAttacker.cs").read_text()

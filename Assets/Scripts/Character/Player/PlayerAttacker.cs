@@ -129,7 +129,7 @@ namespace BON
             // This blend duration is seconds, independent of the outgoing clip length.
             _animator.SetBool("isInteracting", true);
             SetBlockingHand(BlockingHand.None);
-            _animator.SetBool("canRotate", false);
+            _animator.SetBool("canRotate", true);
             _animator.SetBool("canDoCombo", false);
             _animator.SetBool("isUsingLeftHand", isLeft);
             _animator.SetBool("isUsingRightHand", !isLeft);

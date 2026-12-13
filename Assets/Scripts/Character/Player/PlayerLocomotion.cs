@@ -213,9 +213,11 @@ namespace BON
         {
             // Air control owns rotation in flight. Read the current animator permission,
             // not the cached flag from before this frame's action started.
+            // Melee attacks keep the strafe-facing motor active. Other interacting actions
+            // retain their explicit canRotate lock, and the air motor owns its own rotation.
             if (playerStats.isDead || playerManager.isAirborne ||
                 (playerAnimatorHandler.animator.GetBool("isInteracting") &&
-                 !playerAnimatorHandler.animator.GetBool("canRotate")))
+                 !playerAnimatorHandler.animator.GetBool("canRotate") && !playerAttacker.IsAttacking))
                 return;
 
             Vector3 _targetDir;

@@ -52,5 +52,12 @@
         "temp/": true,
         "Temp/": true
     },
-    "dotnet.defaultSolution": "copilot-attack-movement-slowdown-bugfix.slnx"
+    "dotnet.defaultSolution": "Souls-Like-Game.slnx",
+    "python-envs.pythonProjects": [
+        {
+            "path": "tests",
+            "envManager": "ms-python.python:venv",
+            "packageManager": "ms-python.python:pip"
+        }
+    ]
 }

@@ -340,7 +340,8 @@ namespace BON
 
         public override void StopRotation(AnimationEvent evt)
         {
-            if (OwnsOverrideEvent(evt)) base.StopRotation(evt);
+            if (OwnsOverrideEvent(evt) && (playerAttacker == null || !playerAttacker.IsAttacking))
+                base.StopRotation(evt);
         }
 
         public void EnableCombo(AnimationEvent evt)
