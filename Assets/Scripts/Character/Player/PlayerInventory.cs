@@ -38,6 +38,49 @@ namespace BON
             weaponSlotManager = GetComponentInChildren<PlayerWeaponSlotManager>();
         }
 
+        public void EquipWeapon(WeaponItem weapon, bool offHand)
+        {
+            if (weapon == null) return;
+            EquipmentSelectionRules.Resolve(rightWeapon, leftWeapon, unarmedWeapon, weapon, offHand,
+                weapon.isTwoHand, rightWeapon != null && rightWeapon.isTwoHand, out WeaponItem main, out WeaponItem off);
+            if (rightWeapon != main) StoreWeapon(main, false);
+            if (leftWeapon != off) StoreWeapon(off, true);
+            RefreshEquipmentModels();
+        }
+
+        public void UnequipWeapon(WeaponItem weapon)
+        {
+            if (weapon == null) return;
+            if (rightWeapon == weapon) StoreWeapon(unarmedWeapon, false);
+            if (leftWeapon == weapon) StoreWeapon(unarmedWeapon, true);
+            RefreshEquipmentModels();
+        }
+
+        private void StoreWeapon(WeaponItem weapon, bool offHand)
+        {
+            if (offHand)
+            {
+                if (weaponsInLeftHandSlots == null || weaponsInLeftHandSlots.Length == 0)
+                    weaponsInLeftHandSlots = new WeaponItem[1];
+                currentLeftWeaponIndex = Mathf.Clamp(currentLeftWeaponIndex, 0, weaponsInLeftHandSlots.Length - 1);
+                weaponsInLeftHandSlots[currentLeftWeaponIndex] = leftWeapon = weapon;
+            }
+            else
+            {
+                if (weaponsInRightHandSlots == null || weaponsInRightHandSlots.Length == 0)
+                    weaponsInRightHandSlots = new WeaponItem[1];
+                currentRightWeaponIndex = Mathf.Clamp(currentRightWeaponIndex, 0, weaponsInRightHandSlots.Length - 1);
+                weaponsInRightHandSlots[currentRightWeaponIndex] = rightWeapon = weapon;
+            }
+        }
+
+        private void RefreshEquipmentModels()
+        {
+            // Both inventory references have been resolved before either hand is reloaded.
+            weaponSlotManager.LoadWeaponOnSlot(rightWeapon, false);
+            weaponSlotManager.LoadWeaponOnSlot(leftWeapon, true);
+        }
+
         private void Start()
         {
             //rightWeapon = unarmedWeapon;

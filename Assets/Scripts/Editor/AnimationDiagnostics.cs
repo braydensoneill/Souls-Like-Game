@@ -67,6 +67,46 @@ namespace BON.Editor
                 if (events.Length > 0)
                     check(clip.length * 0.08f < events.Min(e => e.time), state.name + " default start trim skips an event.");
             }
+            string[] presentationLayers = { "Relaxed Locomotion", "Ready Arms", "Equipment Right", "Equipment Left" };
+            int overrideIndex = Array.FindIndex(controller.layers, l => l.name == "Override");
+            foreach (string layerName in presentationLayers)
+            {
+                int index = Array.FindIndex(controller.layers, l => l.name == layerName);
+                check(index >= 0 && index < overrideIndex, layerName + " must be below full-body actions.");
+                if (index < 0) continue;
+                var layer = controller.layers[index];
+                check(layer.defaultWeight == 0f, layerName + " must be opt-in for the player, not alter enemies.");
+                bool travel = layerName == "Relaxed Locomotion";
+                check(travel ? layer.avatarMask == null : layer.avatarMask != null,
+                    travel ? "Relaxed travel must keep arms, torso and legs together." : layerName + " has no arm mask.");
+                if (layer.avatarMask != null)
+                    foreach (var part in new[] { AvatarMaskBodyPart.Root, AvatarMaskBodyPart.Body, AvatarMaskBodyPart.Head,
+                        AvatarMaskBodyPart.LeftLeg, AvatarMaskBodyPart.RightLeg, AvatarMaskBodyPart.LeftFootIK, AvatarMaskBodyPart.RightFootIK })
+                        check(!layer.avatarMask.GetHumanoidBodyPartActive(part), layerName + " must not animate " + part);
+                foreach (var entry in layer.stateMachine.states)
+                {
+                    check(entry.state.motion != null, layerName + "/" + entry.state.name + " has no motion.");
+                    if (travel && entry.state.motion is BlendTree travelTree)
+                    {
+                        check(!entry.state.timeParameterActive, "Travel clips must play normally, not use a manually sampled clock.");
+                        check(travelTree.children.Length == 4, "Expected idle, walk, run and sprint travel clips.");
+                        foreach (var child in travelTree.children)
+                        {
+                            var travelClip = child.motion as AnimationClip;
+                            check(travelClip != null && travelClip.isHumanMotion && travelClip.isLooping,
+                                "Every travel gait must be an imported looping humanoid clip.");
+                        }
+                    }
+                    if (!(entry.state.motion is AnimationClip clip)) continue;
+                    check(clip.isHumanMotion, clip.name + " must import as Humanoid.");
+                    if (layerName.StartsWith("Equipment"))
+                    {
+                        check(!clip.isLooping, clip.name + " must be a one-shot reach.");
+                        check(AnimationUtility.GetAnimationEvents(clip).Length == 0, clip.name + " must not fire gameplay events.");
+                    }
+                    else check(clip.isLooping, clip.name + " must be a looping ready pose.");
+                }
+            }
             if (failures > 0) throw new InvalidOperationException($"Animation audit: {failures} errors. See Console.");
             Debug.Log("Animation audit passed: imported motions, speed bands, attack events and speed parameters. Visual foot contact still requires Play Mode.", controller);
         }

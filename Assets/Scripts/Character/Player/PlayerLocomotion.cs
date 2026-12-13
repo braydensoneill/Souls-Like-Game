@@ -456,9 +456,30 @@ namespace BON
 
                 // Look ahead along the fall so the legs reach for the ground just before contact
                 float _verticalSpeed = rigidbody.linearVelocity.y;
+                RaycastHit anticipationHit = default;
                 bool _landingSoon = _verticalSpeed < 0 && Physics.Raycast(_origin, -Vector3.up,
-                    _groundDetectionRayStartPoint - _verticalSpeed * _landAnticipationTime, _ignoreForGroundCheck);
-                playerAnimatorHandler.UpdateAirborneAnimation(_verticalSpeed, _landingSoon);
+                    out anticipationHit, _groundDetectionRayStartPoint - _verticalSpeed * _landAnticipationTime, _ignoreForGroundCheck);
+                float groundProximity = _landingSoon
+                    ? 1f - Mathf.Clamp01(Mathf.Max(0f, anticipationHit.distance - _groundDetectionRayStartPoint) /
+                        Mathf.Max(0.001f, -_verticalSpeed * _landAnticipationTime))
+                    : 0f;
+                playerAnimatorHandler.UpdateAirborneAnimation(_verticalSpeed, _landingSoon, groundProximity);
+
+                if (playerAnimatorHandler.IsStandingJump)
+                {
+                    // Visual estimate only; this ray never changes grounding, velocity or jump height.
+                    // No hit within the probe range is treated as a large drop, not a small hop.
+                    const float probeDistance = 30f;
+                    bool floorFound = Physics.Raycast(_origin, Vector3.down, out RaycastHit floorHit,
+                        probeDistance + _groundDetectionRayStartPoint, _ignoreForGroundCheck, QueryTriggerInteraction.Ignore);
+                    float gap = floorFound ? Mathf.Max(0f, floorHit.distance - _groundDetectionRayStartPoint) : probeDistance;
+                    float gravity = Mathf.Max(0.01f, _fallSpeed / rigidbody.mass + (rigidbody.useGravity ? -Physics.gravity.y : 0f));
+                    float futureRise = Mathf.Max(0f, _verticalSpeed);
+                    float predictedPeak = Mathf.Max(_airPeakY, myTransform.position.y + futureRise * futureRise / (2f * gravity));
+                    float expectedFallHeight = predictedPeak - myTransform.position.y + gap;
+                    float expectedFlightTime = InAirTimer + JumpAnimationRules.RemainingFlightTime(_verticalSpeed, gap, gravity);
+                    playerAnimatorHandler.UpdateStandingJumpExtent(expectedFallHeight, expectedFlightTime);
+                }
 
                 // Stepping off a ledge keeps the run cycle briefly, so small drops don't snap into the fall pose.
                 // Also catches the end of a roll that carried the player off an edge.
@@ -520,7 +541,7 @@ namespace BON
                     else if(_inAirAnimation)
                     {
                         // Blend straight back into locomotion without locking movement
-                        playerAnimatorHandler.PlayTargetAnimation("Empty", false, true);
+                        playerAnimatorHandler.FinishJumpAnimation();
                     }
 
                     _inAirAnimation = false;
@@ -796,22 +817,34 @@ namespace BON
             moveDirection += cameraObject.right * inputManager.horizontal * inputManager.moveAmount;
             moveDirection.y = 0;
 
-            // Animations
-            JumpVariant _variant = ChooseJumpVariant(playerAnimatorHandler.IsRightFootPlanted());
-            float _playbackSpeed = Random.Range(_jumpPlaybackSpeedRange.x, _jumpPlaybackSpeedRange.y);
-            // The airborne pose comes from the left-foot Jump clip, so mirror it for right-foot takeoffs
-            playerAnimatorHandler.PlayJump(_variant.stateName, _variant.rightFootTakeoff, _playbackSpeed);
+            float _gravity = _fallSpeed / rigidbody.mass + (rigidbody.useGravity ? -Physics.gravity.y : 0);
+            float _launchSpeed = Mathf.Sqrt(2 * _gravity * _jumpHeight);
+
+            // Latch the style at takeoff. Releasing sprint or steering in flight must not
+            // swap clips mid-jump. The existing sprint animation/variation is unchanged.
+            Vector3 horizontalVelocity = Vector3.ProjectOnPlane(rigidbody.linearVelocity, Vector3.up);
+            bool sprintJump = JumpAnimationRules.UseSprintJump(WantsSprint, horizontalVelocity.magnitude, _sprintSpeed);
+            if (sprintJump)
+            {
+                JumpVariant _variant = ChooseJumpVariant(playerAnimatorHandler.IsRightFootPlanted());
+                float _playbackSpeed = Random.Range(_jumpPlaybackSpeedRange.x, _jumpPlaybackSpeedRange.y);
+                playerAnimatorHandler.PlayJump(_variant.stateName, _variant.rightFootTakeoff, _playbackSpeed);
+            }
+            else
+            {
+                playerAnimatorHandler.PlayStandingJump(_launchSpeed, _gravity);
+            }
             _inAirAnimation = true;
 
-            // Rotation
-            if (moveDirection.sqrMagnitude > 0.0001f)
+            // Keep sprint takeoff unchanged. Lower-speed jumps retain their grounded
+            // facing and let existing air steering turn smoothly, rather than snapping.
+            if (sprintJump && moveDirection.sqrMagnitude > 0.0001f)
                 myTransform.rotation = Quaternion.LookRotation(moveDirection);
 
             // Launch: keep current ground momentum, add the vertical speed needed to reach _jumpHeight
             // under the same gravity applied while airborne (Unity gravity + HandleFalling's down force)
-            float _gravity = _fallSpeed / rigidbody.mass + (rigidbody.useGravity ? -Physics.gravity.y : 0);
             Vector3 _jumpVelocity = rigidbody.linearVelocity;
-            _jumpVelocity.y = Mathf.Sqrt(2 * _gravity * _jumpHeight);
+            _jumpVelocity.y = _launchSpeed;
             rigidbody.linearVelocity = _jumpVelocity;
 
             BecomeAirborne();

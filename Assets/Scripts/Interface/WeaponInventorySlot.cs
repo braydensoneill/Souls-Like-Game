@@ -9,7 +9,6 @@ namespace BON
     public class WeaponInventorySlot : MonoBehaviour
     {
         private PlayerInventory playerInventory;
-        private PlayerWeaponSlotManager weaponSlotManager;
         private UIManager uiManager;
 
         private WeaponItem item;
@@ -25,7 +24,6 @@ namespace BON
         private void Awake()
         {
             playerInventory = FindObjectOfType<PlayerInventory>();
-            weaponSlotManager = FindObjectOfType<PlayerWeaponSlotManager>();
             uiManager = FindObjectOfType<UIManager>();
         }
 
@@ -49,6 +47,8 @@ namespace BON
 
         public bool getIsEquipped()
         {
+            itemIsEquippedInLeftHand = item != null && playerInventory.leftWeapon == item;
+            itemIsEquippedInRightHand = item != null && playerInventory.rightWeapon == item;
             return itemIsEquippedInLeftHand || itemIsEquippedInRightHand;
         }
 
@@ -66,79 +66,27 @@ namespace BON
             else
                 EquipThisItem();
 
-            UpdateWeapons();
-        }
-
-        private void UpdateWeapons()
-        {
-            // Refresh the weapons after equipping or unequipping
-            playerInventory.rightWeapon = playerInventory.weaponsInRightHandSlots[playerInventory.currentRightWeaponIndex];
-            playerInventory.leftWeapon = playerInventory.weaponsInLeftHandSlots[playerInventory.currentLeftWeaponIndex];
-
-            weaponSlotManager.LoadWeaponOnSlot(playerInventory.rightWeapon, false);
-            weaponSlotManager.LoadWeaponOnSlot(playerInventory.leftWeapon, true);
-
-            uiManager.HighlightEquippedInventorySlots();
         }
 
         public void EquipThisItem()
         {
+            if (item == null) return;
             if (item.isTwoHand)
             {
-                // Equip to the right hand and unequip the left hand (two-handed weapon)
-                EquipToRightHand();
-                UnequipFromLeftHand();
-            }
-            else if (item.isOffHand)
-            {
-                // Equip to the left hand (off-hand weapon)
-                EquipToLeftHand();
+                playerInventory.EquipWeapon(item, false);
+                uiManager.RefreshEquipmentUI();
             }
             else
             {
-                // Equip to the right hand (main-hand weapon)
-                EquipToRightHand();
+                // Includes shields/casters: isOffHand is not a forced destination for one-handed gear.
+                uiManager.ShowEquipmentHandChoice(item);
             }
-
-            itemIsEquippedBackground.SetActive(true);
-        }
-
-        private void EquipToRightHand()
-        {
-            playerInventory.weaponsInRightHandSlots[playerInventory.currentRightWeaponIndex] = item;
-            itemIsEquippedInRightHand = true;
-        }
-
-        private void EquipToLeftHand()
-        {
-            playerInventory.weaponsInLeftHandSlots[playerInventory.currentLeftWeaponIndex] = item;
-            itemIsEquippedInLeftHand = true;
         }
 
         public void UnequipThisItem()
         {
-            if (itemIsEquippedInRightHand)
-            {
-                UnequipFromRightHand();
-            }
-            else if (itemIsEquippedInLeftHand)
-            {
-                UnequipFromLeftHand();
-            }
-
-            itemIsEquippedBackground.SetActive(false);
-        }
-
-        private void UnequipFromRightHand()
-        {
-            playerInventory.weaponsInRightHandSlots[playerInventory.currentRightWeaponIndex] = playerInventory.unarmedWeapon;
-            itemIsEquippedInRightHand = false;
-        }
-
-        private void UnequipFromLeftHand()
-        {
-            playerInventory.weaponsInLeftHandSlots[playerInventory.currentLeftWeaponIndex] = playerInventory.unarmedWeapon;
-            itemIsEquippedInLeftHand = false;
+            playerInventory.UnequipWeapon(item);
+            uiManager.RefreshEquipmentUI();
         }
     }
 }

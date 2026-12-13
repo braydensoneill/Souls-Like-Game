@@ -47,7 +47,6 @@ namespace BON
         public bool input_RBHold;
         public bool input_LB;
         public bool input_CriticalAttack;
-        public bool input_Sheath;
         public bool input_Jump;
         public bool input_LeftPanel;
         public bool input_Dpad_Up;
@@ -58,7 +57,6 @@ namespace BON
         // Flag Variables
         [Header("Flags")]
         public bool flag_Roll;
-        public bool flag_Sheath;
         public bool flag_Sprint;
         public bool flag_Combo;
         public bool flag_LeftPanel;
@@ -128,7 +126,6 @@ namespace BON
                 inputActions.PlayerActions.Roll.performed += i => input_B = true;
                 inputActions.PlayerActions.Roll.canceled += i => input_B = false;    // Using cancelled here becase sprint uses the same keybind (but holding).
                 inputActions.PlayerActions.UICharacter.performed += i => input_LeftPanel = true;
-                inputActions.PlayerActions.Sheath.performed += i => input_Sheath = true;
                 inputActions.PlayerActions.CriticalAttack.performed += i => { input_CriticalAttack = true; _criticalAttackHeld = true; };
                 inputActions.PlayerActions.CriticalAttack.canceled += i => _criticalAttackHeld = false;
             }
@@ -158,7 +155,6 @@ namespace BON
             HandleRollInput(_delta);
             HandleQuickSlotInput();
             HandleLeftPanelInput();
-            HandleSheathInput();
             HandleWeaponInput(_delta);
             HandleCriticalAttackInput();
         }
@@ -197,6 +193,12 @@ namespace BON
 
         private void HandleRollInput(float _delta)
         {
+            if (uiManager.leftPanel.activeSelf || uiManager.selectWindow.activeSelf)
+            {
+                timer_Roll_Input = 0;
+                flag_Roll = flag_Sprint = false;
+                return;
+            }
             if (input_B)
             {
                 timer_Roll_Input += _delta;
@@ -333,31 +335,6 @@ namespace BON
                     uiManager.CloseSelectWindow();
                     uiManager.CloseLeftPanelWindows();
                     uiManager.hudWindow.SetActive(true);
-                }
-            }
-        }
-
-        // tbd - something wrong with weaponslotmanager.xxx here
-        private void HandleSheathInput()
-        {
-            if (input_Sheath)
-            {
-                input_Sheath = false;
-
-                flag_Sheath = !flag_Sheath;
-
-                if (flag_Sheath)
-                {
-                    // Sheath Weapons
-                    weaponSlotManager.LoadWeaponOnSlot(playerInventory.rightWeapon, false);
-                    weaponSlotManager.LoadWeaponOnSlot(playerInventory.leftWeapon, true);
-                }
-
-                else
-                {
-                    // Unsheath Weapons
-                    weaponSlotManager.LoadWeaponOnSlot(playerInventory.rightWeapon, false);
-                    weaponSlotManager.LoadWeaponOnSlot(playerInventory.leftWeapon, true);
                 }
             }
         }

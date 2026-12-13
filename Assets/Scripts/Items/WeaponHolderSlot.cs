@@ -37,7 +37,9 @@ namespace BON
         {
             if(currentWeaponModel != null)
             {
+                currentWeaponModel.SetActive(false);
                 Destroy(currentWeaponModel);
+                currentWeaponModel = null;
             }
         }
 
@@ -45,7 +47,7 @@ namespace BON
         {
             UnloadWeaponAndDestroy();
 
-            if (weaponItem == null)
+            if (weaponItem == null || weaponItem.modelPrefab == null)
             {
                 UnloadWeapon();
                 return;

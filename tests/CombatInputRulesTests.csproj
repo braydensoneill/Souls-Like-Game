@@ -7,5 +7,8 @@
   <ItemGroup>
     <Compile Include="CombatInputRulesTests.cs" />
     <Compile Include="../Assets/Scripts/Input/CombatInputRules.cs" Link="CombatInputRules.cs" />
+    <Compile Include="../Assets/Scripts/Animations/ArmEquipmentTransition.cs" Link="ArmEquipmentTransition.cs" />
+    <Compile Include="../Assets/Scripts/Animations/JumpAnimationRules.cs" Link="JumpAnimationRules.cs" />
+    <Compile Include="../Assets/Scripts/Items/EquipmentSelectionRules.cs" Link="EquipmentSelectionRules.cs" />
   </ItemGroup>
 </Project>

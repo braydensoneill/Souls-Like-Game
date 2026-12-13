@@ -43,5 +43,174 @@ public static class CombatInputRulesTests
             count++;
         }
         Console.WriteLine($"PASS: {count} combat-input routing cases (production implementation).");
+        TestEquipmentTransitions();
+        TestEquipmentSelection();
+        TestJumpAnimationSelection();
+        TestStandingJumpPose();
+        TestAdaptiveJumpArms();
+    }
+
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new Exception(message);
+    }
+
+    private static void TestEquipmentTransitions()
+    {
+        var sword = new ArmEquipmentTransition();
+        var shield = new ArmEquipmentTransition();
+        sword.Reset(true);
+        shield.Reset(true);
+        // Running -> hold shield: protection takes priority, the other arm draws normally.
+        shield.Request(false, true);
+        Check(!shield.IsSheathed && !shield.IsPlaying, "Blocking hand must draw immediately.");
+        Check(sword.Request(false, false) == EquipmentTransitionRequest.Start, "Sword arm should animate independently.");
+        sword.Advance(0.49f, 0.5f);
+        Check(sword.IsSheathed && sword.IsPlaying, "Sword must remain on body until contact.");
+        sword.Advance(0.5f, 0.5f);
+        Check(!sword.IsSheathed && sword.IsPlaying, "Draw must transfer at contact, then finish its reach.");
+        sword.Advance(1f, 0.5f);
+        Check(!sword.IsPlaying, "Draw must finish.");
+        Check(sword.Request(false, false) == EquipmentTransitionRequest.None, "Held draw must not restart.");
+
+        sword.Request(true, false);
+        sword.Advance(0.49f, 0.5f);
+        Check(!sword.IsSheathed, "Sheath must keep sword in hand before contact.");
+        sword.Advance(0.5f, 0.5f);
+        Check(sword.IsSheathed, "Sheath must transfer at contact.");
+        sword.Request(false, true);
+        Check(!sword.IsSheathed && !sword.IsPlaying, "Attack after sheath contact must draw immediately.");
+        sword.Advance(1f, 0.5f);
+        Check(!sword.IsSheathed, "Canceled animation must not perform a late transfer.");
+
+        sword.Request(true, true);
+        Check(!sword.IsSheathed && !sword.IsPlaying, "Timer expiration must not sheath during an action.");
+        Check(sword.Request(true, false) == EquipmentTransitionRequest.Start, "Deferred sheath must resume when free.");
+        Check(sword.Request(false, false) == EquipmentTransitionRequest.Cancel, "Reverse before contact cancels redundant reach.");
+        sword.Reset(true);
+        sword.Request(false, false);
+        sword.Advance(0.6f, 0.5f);
+        Check(sword.Request(true, false) == EquipmentTransitionRequest.Start, "Reverse after contact requires a new reach.");
+        sword.Advance(1.4f, 0.5f);
+        Check(sword.IsSheathed && !sword.IsPlaying, "Low frame rate must still complete the transfer.");
+        sword.Reset(false);
+        Check(!sword.IsPlaying && !sword.IsSheathed, "Equipment swap/reset clears pending transfer.");
+        sword.Request(true, false);
+        sword.Advance(0.2f, 0.5f);
+        for (int frame = 0; frame < 120; frame++)
+        {
+            sword.Request(true, true);
+            Check(!sword.IsPlaying && !sword.IsSheathed, "Guard start/hold/end must continuously defer sheathing.");
+        }
+        Check(sword.Request(true, false) == EquipmentTransitionRequest.Start, "Sheath resumes once guard is fully gone.");
+        Console.WriteLine("PASS: per-arm transitions, interruptions and 120-frame guard ownership sequence.");
+    }
+
+    private static void TestEquipmentSelection()
+    {
+        var cases = new[]
+        {
+            ("sword", "shield", "axe", false, false, false, "axe", "shield"),
+            ("sword", "shield", "axe", true, false, false, "sword", "axe"),
+            ("sword", "shield", "shield", false, false, false, "shield", "empty"),
+            ("sword", "shield", "sword", true, false, false, "empty", "sword"),
+            ("claymore", "empty", "shield", true, false, true, "empty", "shield"),
+            ("sword", "shield", "claymore", false, true, false, "claymore", "empty"),
+            ("sword", "shield", "claymore", true, true, false, "claymore", "empty"),
+            ("empty", "empty", "staff", true, false, false, "empty", "staff"),
+            ("empty", "shield", "sword", false, false, false, "sword", "shield")
+        };
+        foreach (var c in cases)
+        {
+            EquipmentSelectionRules.Resolve(c.Item1, c.Item2, "empty", c.Item3, c.Item4, c.Item5, c.Item6,
+                out string main, out string off);
+            Check(main == c.Item7 && off == c.Item8, $"Equipment selection failed for {c.Item3}.");
+        }
+        Console.WriteLine($"PASS: {cases.Length} main/off-hand equipment selection cases.");
+    }
+
+    private static void TestJumpAnimationSelection()
+    {
+        Check(!JumpAnimationRules.UseSprintJump(false, 0f, 7f), "Standing jump must use the new clip.");
+        Check(!JumpAnimationRules.UseSprintJump(false, 1f, 7f), "Walking jump must use the new clip.");
+        Check(!JumpAnimationRules.UseSprintJump(false, 5f, 7f), "Running jump must use the new clip.");
+        Check(!JumpAnimationRules.UseSprintJump(true, 0f, 7f), "Holding sprint at rest must not pick the sprint clip.");
+        Check(!JumpAnimationRules.UseSprintJump(true, 5f, 7f), "Must reach sprint speed before picking sprint animation.");
+        Check(JumpAnimationRules.UseSprintJump(true, 7f, 7f), "Actual sprint must keep the existing jump.");
+        Check(JumpAnimationRules.UseSprintJump(true, 6.999f, 7f), "Velocity rounding must not change the sprint style.");
+        Check(!JumpAnimationRules.UseSprintJump(false, 7f, 7f), "Aiming/exhausted state must not count as sprinting.");
+        Check(JumpAnimationRules.UseSprintJump(true, 9f, 9f), "Custom sprint speed must be respected.");
+        Check(!JumpAnimationRules.UseSprintJump(true, 7f, 9f), "Do not hardcode the default sprint speed.");
+        Console.WriteLine("PASS: 10 jump-animation selection cases.");
+    }
+
+    private static void TestAdaptiveJumpArms()
+    {
+        Check(JumpAnimationRules.JumpArmIntensity(1f, 0.5f) == 0f, "Ordinary hops must use lowered arms.");
+        Check(JumpAnimationRules.JumpArmIntensity(4f, 0.5f) == 1f, "Large drops must allow the full balance pose.");
+        Check(JumpAnimationRules.JumpArmIntensity(1f, 1.4f) == 1f, "Long airtime must allow the full pose.");
+        Check(JumpAnimationRules.JumpArmIntensity(30f, 8f) == 1f, "No nearby ground must stay bounded.");
+        Check(JumpAnimationRules.JumpArmIntensity(-1f, -1f) == 0f, "Invalid negative extents must not amplify arms.");
+        float previous = 0f;
+        for (int i = 0; i <= 100; i++)
+        {
+            float intensity = JumpAnimationRules.JumpArmIntensity(1f + 3f * i / 100f, 0.5f);
+            Check(intensity >= previous && intensity <= 1f, "Height interpolation must be monotonic and bounded.");
+            Check(intensity - previous < 0.02f, "Height interpolation must not have a threshold pop.");
+            previous = intensity;
+        }
+        Check(JumpAnimationRules.RemainingFlightTime(-8f, 0f, 32f) == 0f, "Touchdown has no remaining fall time.");
+        Check(Math.Abs(JumpAnimationRules.RemainingFlightTime(8f, 0f, 32f) - 0.5f) < 0.0001f, "Launch prediction must include ascent and descent.");
+        for (int frame = 0; frame <= 50; frame++)
+        {
+            float t = frame / 100f;
+            float height = Math.Max(0f, 8f * t - 16f * t * t);
+            float velocity = 8f - 32f * t;
+            float expectedTime = t + JumpAnimationRules.RemainingFlightTime(velocity, height, 32f);
+            Check(Math.Abs(expectedTime - 0.5f) < 0.0001f, "Prediction must stay stable along a normal ballistic jump.");
+        }
+        Check(JumpAnimationRules.RemainingFlightTime(-8f, 10f, 32f) > JumpAnimationRules.RemainingFlightTime(-8f, 1f, 32f),
+            "Lower ground must increase predicted airtime.");
+        Console.WriteLine("PASS: adaptive jump-arm height/time blending and ballistic flight prediction.");
+    }
+
+    private static void TestStandingJumpPose()
+    {
+        Check(JumpAnimationRules.StandingPose(8f, 8f, 0f) == 0f, "Launch must begin at trimmed takeoff, not a crouch.");
+        Check(JumpAnimationRules.StandingPose(8f, 0f, 0f) == JumpAnimationRules.StandingApex, "Physics apex must match clip apex.");
+        Check(JumpAnimationRules.StandingPose(8f, -8f, 0f) == JumpAnimationRules.StandingContact, "Descent must reach contact pose.");
+        Check(JumpAnimationRules.StandingPose(8f, 4f, 1f) < JumpAnimationRules.StandingApex, "Ground ray must not force landing while rising.");
+        float distant = JumpAnimationRules.StandingPose(8f, -2f, 0f);
+        float near = JumpAnimationRules.StandingPose(8f, -2f, 0.5f);
+        float contact = JumpAnimationRules.StandingPose(8f, -2f, 1f);
+        Check(distant < near && near < contact, "Leg extension must follow gradual ground approach.");
+        Check(JumpAnimationRules.StandingPose(8f, -2f, 0.001f) - distant < 0.0001f,
+            "First ground detection must not force the contact pose.");
+        Check(JumpAnimationRules.LandingPose(0.8f, 0f, 0.16f) == 0.8f, "Touchdown must start at the current pose.");
+        Check(JumpAnimationRules.LandingPose(0.8f, 0.16f, 0.16f) == 1f, "Settling must finish at clip end.");
+        Check(JumpAnimationRules.LandingPose(0.8f, 1f, 0.16f) == 1f, "Settling must not overshoot.");
+        Check(JumpAnimationRules.AdvanceStandingPose(0.7f, 0.2f, 0.02f) == 0.7f, "Velocity jitter must not rewind the pose.");
+        Check(JumpAnimationRules.AdvanceStandingPose(0.4f, 0.9f, 0.02f) <= 0.50001f, "Ground anticipation must not snap legs straight.");
+        Check(JumpAnimationRules.AdvanceStandingPose(0.4f, 0.9f, 0f) == 0.4f, "Pause must not advance the pose.");
+        foreach (int fps in new[] { 30, 50, 60, 120 })
+        {
+            float pose = 0f;
+            for (int frame = 0; frame <= fps; frame++)
+            {
+                float velocity = 8f - 16f * frame / fps;
+                float proximity = Math.Max(0f, (frame / (float)fps - 0.75f) / 0.25f);
+                float target = JumpAnimationRules.StandingPose(8f, velocity, proximity);
+                float next = JumpAnimationRules.AdvanceStandingPose(pose, target, 1f / fps);
+                Check(next >= pose && next <= JumpAnimationRules.StandingContact, "Pose must stay monotonic and bounded.");
+                pose = next;
+            }
+            // Render smoothing may trail contact by less than one fifth of a source
+            // frame. The unlocked landing follow-through then reaches the exact end.
+            Check(Math.Abs(pose - JumpAnimationRules.StandingContact) < 0.2f / 36f,
+                "Contact smoothing must not visibly lag behind touchdown.");
+            Check(JumpAnimationRules.LandingPose(pose, 0.16f, 0.16f) == 1f,
+                "Landing must settle completely at every tested update rate.");
+        }
+        Console.WriteLine("PASS: standing-jump landmarks, no rewind, no contact snap, and 30/50/60/120 Hz progression.");
     }
 }

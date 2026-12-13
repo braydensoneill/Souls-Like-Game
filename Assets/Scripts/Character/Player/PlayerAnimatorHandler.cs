@@ -30,6 +30,28 @@ namespace BON
         [SerializeField] private float _airPoseRiseSpeed = 7f;
         [Tooltip("Downward speed (m/s) at which the falling pose is fully reached")]
         [SerializeField] private float _airPoseFallSpeed = 8f;
+        private bool _standingJump;
+        private float _standingLaunchSpeed;
+        private float _standingPose;
+        private float _standingPoseTarget;
+        private bool _standingLanding;
+        private float _standingLandingElapsed;
+        private float _standingContactPose;
+        [Header("Standing Jump Blending")]
+        [Tooltip("Cosmetic landing follow-through; movement and actions remain available")]
+        [Range(0.08f, 0.25f)] [SerializeField] private float _standingLandingBlend = 0.16f;
+        private static readonly int StandingAirTime = Animator.StringToHash("StandingAirTime");
+        [Header("Adaptive Jump Arms")]
+        [Tooltip("How much to blend toward a neutral arms-down pose on short jumps; the remaining weight preserves jump motion. " +
+                 "The jump clip's own swing timing is kept, only its amplitude is scaled")]
+        [Range(0, 1)] [SerializeField] private float _shortJumpArmReduction = 0.55f;
+        [Tooltip("Time to smoothly react to a change in expected fall height/airtime")]
+        [Min(0.01f)] [SerializeField] private float _jumpArmBlendTime = 0.06f;
+        private int _jumpArmsLayer = -1;
+        private int _jumpOverrideLayer = -1;
+        private float _jumpArmTarget;
+        private float _landingArmWeight;
+        public bool IsStandingJump => _standingJump;
         private int _airTimeHash;
         private int _verticalVelocityHash;
         private int _airMirrorHash;
@@ -62,6 +84,8 @@ namespace BON
             _airMirrorHash = Animator.StringToHash("AirMirror");
             _isLandingSoonHash = Animator.StringToHash("isLandingSoon");
             _jumpSpeedHash = Animator.StringToHash("JumpSpeed");
+            _jumpArmsLayer = animator.GetLayerIndex("Standing Jump Arms");
+            _jumpOverrideLayer = animator.GetLayerIndex("Override");
 
             if (animator.isHuman)
             {
@@ -96,6 +120,12 @@ namespace BON
             _stumbleBoneWeights.Add(weight);
         }
 
+        private void OnDisable()
+        {
+            _standingJump = _standingLanding = false;
+            if (animator != null) SetJumpArmWeight(0f);
+        }
+
         // Runs after the Animator has posed the skeleton, so the lean is layered on top of the Land animation
         private void LateUpdate()
         {
@@ -126,6 +156,12 @@ namespace BON
         public override void PlayTargetAnimation(string targetAnim, bool isInteracting, bool canRotate = false,
             float transitionDuration = 0.2f, float normalizedTimeOffset = float.NegativeInfinity)
         {
+            _standingLanding = false;
+            if (targetAnim != "Jump_Standing")
+            {
+                _standingJump = false;
+                SetJumpArmWeight(0f);
+            }
             // Cancel attack ownership immediately, not after the outgoing state finishes blending.
             if (playerAttacker != null)
                 playerAttacker.EndAttack();
@@ -157,20 +193,124 @@ namespace BON
 
         public void PlayJump(string stateName, bool mirrorAirPose, float playbackSpeed)
         {
+            _standingJump = false;
             animator.SetBool(_airMirrorHash, mirrorAirPose);
             animator.SetFloat(_jumpSpeedHash, playbackSpeed);
             PlayTargetAnimation(stateName, true, false, 0.1f);
         }
 
+        public void PlayStandingJump(float launchSpeed, float gravity)
+        {
+            _standingJump = true;
+            _standingLaunchSpeed = launchSpeed;
+            _standingPose = _standingPoseTarget = 0f;
+            animator.SetFloat(StandingAirTime, 0f);
+            animator.SetBool(_airMirrorHash, false);
+            animator.SetBool(_isLandingSoonHash, false);
+            PlayTargetAnimation("Jump_Standing", true, false, 0.08f);
+            float g = Mathf.Max(0.01f, gravity);
+            UpdateStandingJumpExtent(launchSpeed * launchSpeed / (2f * g), 2f * launchSpeed / g);
+            if (_jumpArmsLayer >= 0)
+            {
+                animator.Play("Standing Jump Arms.Low_Arms", _jumpArmsLayer, 0f);
+                SetJumpArmWeight(0f);
+            }
+        }
+
+        public void UpdateStandingJumpExtent(float fallHeight, float expectedFlightTime)
+        {
+            float intensity = JumpAnimationRules.JumpArmIntensity(fallHeight, expectedFlightTime);
+            _jumpArmTarget = Mathf.Clamp01(_shortJumpArmReduction) * (1f - intensity);
+        }
+
+        private void SetJumpArmWeight(float weight)
+        {
+            if (_jumpArmsLayer >= 0) animator.SetLayerWeight(_jumpArmsLayer, weight);
+        }
+
+        private bool OwnsStandingJumpArms()
+        {
+            if (_jumpOverrideLayer < 0) return false;
+            var state = animator.IsInTransition(_jumpOverrideLayer)
+                ? animator.GetNextAnimatorStateInfo(_jumpOverrideLayer)
+                : animator.GetCurrentAnimatorStateInfo(_jumpOverrideLayer);
+            return state.IsName("Override.Jump_Standing") || state.IsName("Override.Airborne_Standing") ||
+                state.IsName("Override.Fall_Standing");
+        }
+
+        public void FinishJumpAnimation()
+        {
+            bool standing = _standingJump;
+            _landingArmWeight = _jumpArmsLayer >= 0 ? animator.GetLayerWeight(_jumpArmsLayer) : 0f;
+            _standingJump = false;
+            PlayTargetAnimation("Empty", false, true, standing ? _standingLandingBlend : 0.2f);
+            if (!standing) return;
+
+            // Continue through the existing clip's last few contact frames while it
+            // blends away. This is visual settling, not a landing movement lock.
+            _standingLanding = true;
+            _standingLandingElapsed = 0f;
+            _standingContactPose = _standingPose;
+            SetJumpArmWeight(_landingArmWeight);
+        }
+
+        public void UpdateStandingJumpPose(float delta)
+        {
+            if (playerStats.isDead || !animator.enabled)
+            {
+                SetJumpArmWeight(0f);
+                return;
+            }
+            if (_standingLanding && animator.GetBool("isInteracting"))
+            {
+                _standingLanding = false;
+                SetJumpArmWeight(0f);
+                return;
+            }
+            if (_standingLanding)
+            {
+                _standingLandingElapsed += delta;
+                _standingPose = JumpAnimationRules.LandingPose(_standingContactPose, _standingLandingElapsed, _standingLandingBlend);
+                animator.SetFloat(StandingAirTime, _standingPose);
+                SetJumpArmWeight(_landingArmWeight * (1f - Mathf.SmoothStep(0f, 1f,
+                    _standingLandingElapsed / Mathf.Max(0.01f, _standingLandingBlend))));
+                if (_standingLandingElapsed >= _standingLandingBlend) _standingLanding = false;
+            }
+            else if (_standingJump && playerManager.isAirborne)
+            {
+                _standingPose = JumpAnimationRules.AdvanceStandingPose(_standingPose, _standingPoseTarget, delta);
+                animator.SetFloat(StandingAirTime, _standingPose);
+                if (_jumpArmsLayer >= 0 && OwnsStandingJumpArms())
+                {
+                    float blend = 1f - Mathf.Exp(-delta / Mathf.Max(0.01f, _jumpArmBlendTime));
+                    SetJumpArmWeight(Mathf.Lerp(animator.GetLayerWeight(_jumpArmsLayer), _jumpArmTarget, blend));
+                }
+                else SetJumpArmWeight(0f);
+            }
+            else SetJumpArmWeight(0f);
+        }
+
         public void SetAirMirror(bool mirror)
         {
+            // Walking off a ledge retains the existing fall path, not a previous jump style.
+            _standingJump = false;
+            SetJumpArmWeight(0f);
             animator.SetBool(_airMirrorHash, mirror);
         }
 
         // Drives the Airborne state: scrubs the Jump clip by vertical velocity (tuck while rising, open at the apex,
         // legs reaching down while dropping) and switches to the flailing Fall loop only on long drops
-        public void UpdateAirborneAnimation(float verticalVelocity, bool landingSoon)
+        public void UpdateAirborneAnimation(float verticalVelocity, bool landingSoon, float groundProximity = 0f)
         {
+            if (_standingJump)
+            {
+                _standingPoseTarget = JumpAnimationRules.StandingPose(_standingLaunchSpeed, verticalVelocity, groundProximity);
+                animator.SetFloat(_verticalVelocityHash, verticalVelocity);
+                animator.SetBool(_isLandingSoonHash, landingSoon);
+                return;
+            }
+
+            // Preserve the already-approved sprint jump's mapping and damping.
             float _pose = verticalVelocity >= 0
                 ? Mathf.Lerp(_airPoseApex, _airPoseRising, verticalVelocity / _airPoseRiseSpeed)
                 : Mathf.Lerp(_airPoseApex, _airPoseFalling, -verticalVelocity / _airPoseFallSpeed);

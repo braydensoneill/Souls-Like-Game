@@ -13,6 +13,7 @@ namespace BON
         private PlayerAnimatorHandler playerAnimatorHandler;
         private PlayerLocomotion playerLocomotion;
         private PlayerAttacker playerAttacker;
+        private PlayerWeaponSlotManager playerWeaponSlotManager;
 
         [Header("User Interface")]
         public GameObject interactablePopUp;
@@ -56,6 +57,7 @@ namespace BON
             playerLocomotion = GetComponent<PlayerLocomotion>();
             playerAnimatorHandler = GetComponentInChildren<PlayerAnimatorHandler>();
             playerAttacker = GetComponentInChildren<PlayerAttacker>();
+            playerWeaponSlotManager = GetComponentInChildren<PlayerWeaponSlotManager>();
             interactableUI = FindObjectOfType<InteractableUI>();
             backStabCollider = GetComponentInChildren<CriticalDamageCollider>();
         }
@@ -90,7 +92,12 @@ namespace BON
             playerLocomotion.HandleRollingAndSprinting(delta);
             playerLocomotion.HandleJumping();
             playerLocomotion.HandleActionCancel();
+            playerAnimatorHandler.UpdateStandingJumpPose(delta);
             playerLocomotion.UpdateLocomotionAnimation();
+
+            // Draw weapons for camera-relative (combat) movement, put them away for free movement.
+            // Runs after input: acting hands draw immediately; free arms animate their transfer.
+            playerWeaponSlotManager.SetSheathed(!playerLocomotion.isStrafing);
 
             playerStats.PassiveRegenerateHealth();
             playerStats.PassiveRegenerateStamina();
