@@ -17,6 +17,10 @@ namespace BON
         private CameraManager cameraManager;
         private UIManager uiManager;
         private PlayerAnimatorHandler playerAnimatorHandler;
+        private PlayerLocomotion playerLocomotion;
+        private bool _rightTriggerHeld;
+        private bool _leftTriggerHeld;
+        private bool _criticalAttackHeld;
 
         // Direction Variables
         [Header("Direction")]
@@ -46,9 +50,6 @@ namespace BON
         public bool input_Sheath;
         public bool input_Jump;
         public bool input_LeftPanel;
-        public bool input_LockOn;
-        public bool input_Right_Stick_Right;
-        public bool input_Right_Stick_Left;
         public bool input_Dpad_Up;
         public bool input_Dpad_Down;
         public bool input_Dpad_Left;
@@ -61,7 +62,6 @@ namespace BON
         public bool flag_Sprint;
         public bool flag_Combo;
         public bool flag_LeftPanel;
-        public bool flag_LockOn;
 
         // Timer Variables
         [Header("Timers")]
@@ -90,6 +90,7 @@ namespace BON
             uiManager = FindObjectOfType<UIManager>();
             cameraManager = FindObjectOfType<CameraManager>();
             playerAnimatorHandler = GetComponentInChildren<PlayerAnimatorHandler>();
+            playerLocomotion = GetComponent<PlayerLocomotion>();
         }
 
         private void Update()
@@ -103,11 +104,16 @@ namespace BON
             {
                 inputActions = new PlayerControls();
                 inputActions.PlayerMovement.PlayerMove.performed += inputActions => playerMoveInput = inputActions.ReadValue<Vector2>();
+                inputActions.PlayerMovement.PlayerMove.canceled += i => playerMoveInput = Vector2.zero;
                 inputActions.PlayerMovement.CameraMove.performed += i => cameraMoveInput = i.ReadValue<Vector2>();
+                inputActions.PlayerMovement.CameraMove.canceled += i => cameraMoveInput = Vector2.zero;
                 inputActions.PlayerMovement.CameraZoom.performed += i => cameraZoomMoveInput = i.ReadValue<float>();
+                inputActions.PlayerMovement.CameraZoom.canceled += i => cameraZoomMoveInput = 0;
 
-                inputActions.PlayerActions.RT.performed += i => input_RT = true;
-                inputActions.PlayerActions.LT.performed += i => input_LT = true;
+                inputActions.PlayerActions.RT.performed += i => { input_RT = true; _rightTriggerHeld = true; };
+                inputActions.PlayerActions.RT.canceled += i => _rightTriggerHeld = false;
+                inputActions.PlayerActions.LT.performed += i => { input_LT = true; _leftTriggerHeld = true; };
+                inputActions.PlayerActions.LT.canceled += i => _leftTriggerHeld = false;
                 inputActions.PlayerActions.RB.performed += i => input_RB = true;    // may use cancelled here in the future for heavy attacks
                 inputActions.PlayerActions.RB.canceled += i => input_RB = false;
 
@@ -122,11 +128,9 @@ namespace BON
                 inputActions.PlayerActions.Roll.performed += i => input_B = true;
                 inputActions.PlayerActions.Roll.canceled += i => input_B = false;    // Using cancelled here becase sprint uses the same keybind (but holding).
                 inputActions.PlayerActions.UICharacter.performed += i => input_LeftPanel = true;
-                inputActions.PlayerActions.LockOn.performed += i => input_LockOn = true;
-                inputActions.PlayerMovement.LockOnTargetRight.performed += i => input_Right_Stick_Right = true;
-                inputActions.PlayerMovement.LockOnTargetLeft.performed += i => input_Right_Stick_Left = true;
                 inputActions.PlayerActions.Sheath.performed += i => input_Sheath = true;
-                inputActions.PlayerActions.CriticalAttack.performed += inputActions => input_CriticalAttack = true;
+                inputActions.PlayerActions.CriticalAttack.performed += i => { input_CriticalAttack = true; _criticalAttackHeld = true; };
+                inputActions.PlayerActions.CriticalAttack.canceled += i => _criticalAttackHeld = false;
             }
 
             inputActions.Enable();
@@ -134,7 +138,16 @@ namespace BON
 
         private void OnDisable()
         {
-            inputActions.Disable();
+            inputActions?.Disable();
+            playerMoveInput = cameraMoveInput = Vector2.zero;
+            cameraZoomMoveInput = 0;
+            horizontal = vertical = moveAmount = 0;
+            input_RB = input_LB = input_B = false;
+            _rightTriggerHeld = _leftTriggerHeld = _criticalAttackHeld = false;
+            input_RT = input_LT = input_CriticalAttack = false;
+            timer_RB_Input = timer_LB_Input = timer_Roll_Input = 0;
+            if (playerLocomotion != null) playerLocomotion.ClearCombatInputHold();
+            if (playerAttacker != null) playerAttacker.SetBlockingHand(BlockingHand.None);
         }
 
         public void TickInput(float _delta)
@@ -143,20 +156,20 @@ namespace BON
             HandleCameraMoveInput(_delta);
             HandleCameraZoomInput(_delta);
             HandleRollInput(_delta);
-            HandleWeaponInput(_delta);
             HandleQuickSlotInput();
             HandleLeftPanelInput();
-            HandleLockOnInput();
             HandleSheathInput();
+            HandleWeaponInput(_delta);
             HandleCriticalAttackInput();
         }
 
         private void HandlePlayerMoveInput(float _delta)
         {
             // player move input
-            horizontal = playerMoveInput.x;
-            vertical = playerMoveInput.y;
-            moveAmount = Mathf.Clamp01(Mathf.Abs(horizontal) + Mathf.Abs(vertical));
+            Vector2 movement = Vector2.ClampMagnitude(playerMoveInput, 1f);
+            horizontal = movement.x;
+            vertical = movement.y;
+            moveAmount = movement.magnitude;
         }
 
         private void HandleCameraMoveInput(float _delta)
@@ -219,90 +232,78 @@ namespace BON
 
         private void HandleWeaponInput(float _delta)
         {
-            // Disable attacks if menu options are open
-            if (uiManager.leftPanel.activeSelf == true || uiManager.selectWindow.activeSelf == true)
+            if (playerStats.isDead || uiManager.leftPanel.activeSelf || uiManager.selectWindow.activeSelf)
+            {
+                playerAttacker.ClearBufferedAttack();
+                playerAttacker.SetBlockingHand(BlockingHand.None);
+                playerLocomotion.ClearCombatInputHold();
+                timer_RB_Input = timer_LB_Input = 0;
                 return;
-
-            #region Handle RB Input
-            // Right hand weapon input
-            if (input_RB)
-            {
-                if (playerInventory.rightWeapon.isMeleeWeapon && playerManager.isBlocking == false)
-                    timer_RB_Input += _delta;
-
-                else
-                    playerAttacker.HandleRBAction();
             }
 
-            else
+            // Held state is separate from the RT/LT press flags cleared in LateUpdate.
+            // This covers charging melee, drawing/aiming bows, casters and shield holds.
+            playerLocomotion.SetCombatInputHeld(input_RB || input_LB ||
+                _rightTriggerHeld || _leftTriggerHeld || _criticalAttackHeld);
+
+            WeaponItem right = playerInventory.rightWeapon;
+            WeaponItem left = playerInventory.leftWeapon;
+            BlockingHand block = CombatInputRules.ResolveBlock(
+                playerInventory.GetHandEquipment(right), playerInventory.GetHandEquipment(left), input_RB, input_LB);
+            playerAttacker.SetBlockingHand(block);
+
+            if (block != BlockingHand.None)
             {
-                if (playerInventory.rightWeapon.isMeleeWeapon && playerManager.isBlocking == false)
-                    playerAttacker.HandleRBAction(timer_RB_Input);
-
-                else
-                    playerManager.isBlockingRightHand = false;
-            }
-            #endregion
-
-            #region Handle LB Input
-            // Left hand weapon input
-            if (input_LB)
-            {
-                if (playerInventory.leftWeapon.isMeleeWeapon && playerManager.isBlocking == false)
-                    timer_LB_Input += _delta;
-
-                else
-                    playerAttacker.HandleLBAction();
-            }
-
-            else
-            {
-                if (playerInventory.leftWeapon.isMeleeWeapon && playerManager.isBlocking == false)
-                    playerAttacker.HandleLBAction(timer_LB_Input);
-
-                else
-                    playerManager.isBlockingLeftHand = false;
-            }
-            #endregion
-
-            #region Handle Simultaneous RB and LB input
-            if (input_RB && playerManager.isBlockingLeftHand)
-            {
-                // parry left hand
-                playerAttacker.HandleWeaponSpecialLeft(playerInventory.leftWeapon);
+                // The empty-hand control is consumed by guarding, not charged into a punch.
+                // Block intent also discards pending attacks while an existing action finishes.
+                timer_RB_Input = timer_LB_Input = 0;
+                playerAttacker.ClearBufferedAttack();
+                if (input_RB && input_LB && playerManager.isBlockingLeftHand && left != null && left.isShield)
+                    playerAttacker.HandleWeaponSpecialLeft(left);
+                else if (input_RB && input_LB && playerManager.isBlockingRightHand && right != null && right.isShield)
+                    playerAttacker.HandleWeaponSpecialRight(right);
+                return;
             }
 
-            else if (input_LB && playerManager.isBlockingRightHand)
+            playerAttacker.HandleBufferedAttack();
+            if (right != null)
             {
-                // parry right hand
-                playerAttacker.HandleWeaponSpecialRight(playerInventory.rightWeapon);
-            }
-
-            else if (input_RB && playerManager.isBlockingTwoHand)
-            {
-                // weapon art
-                Debug.Log("Performed Weapon Art");
-            }
-
-            /*
-            // Change this to if the player attacks while blocking
-            if (input_LT)   
-            {
-                if (flag_TwoHand)
+                if (right.isMeleeWeapon)
                 {
-                    // if two handed weapon art
+                    if (input_RB) timer_RB_Input += _delta;
+                    else if (timer_RB_Input > 0)
+                    {
+                        playerAttacker.HandleRBAction(timer_RB_Input);
+                        timer_RB_Input = 0;
+                    }
                 }
+                else if (input_RB) playerAttacker.HandleRBAction();
+            }
+            else timer_RB_Input = 0;
 
-                else
+            if (left != null)
+            {
+                if (left.isMeleeWeapon)
                 {
-                    playerAttacker.HandleLTAction();
+                    if (input_LB) timer_LB_Input += _delta;
+                    else if (timer_LB_Input > 0)
+                    {
+                        playerAttacker.HandleLBAction(timer_LB_Input);
+                        timer_LB_Input = 0;
+                    }
                 }
-            }*/
-            #endregion
+                else if (input_LB) playerAttacker.HandleLBAction();
+            }
+            else timer_LB_Input = 0;
         }
 
         private void HandleQuickSlotInput()
         {
+            if (input_Dpad_Right || input_Dpad_Left)
+            {
+                timer_RB_Input = timer_LB_Input = 0;
+                playerAttacker.ClearBufferedAttack();
+            }
             if (input_Dpad_Right)
             {
                 playerInventory.ChangeRightWeapon();
@@ -336,53 +337,6 @@ namespace BON
             }
         }
 
-        private void HandleLockOnInput()
-        {
-            // Lock on to a target if you are not currently locked on to one
-            if (input_LockOn && flag_LockOn == false)
-            {
-
-                input_LockOn = false;
-                cameraManager.HandleLockOn();
-
-                if (cameraManager.nearestLockOnTarget != null)
-                {
-                    cameraManager.currentLockOnTarget = cameraManager.nearestLockOnTarget;
-                    flag_LockOn = true;
-                }
-            }
-
-            // Stop locking on to current target
-            else if (input_LockOn && flag_LockOn == true)
-            {
-                input_LockOn = false;
-                flag_LockOn = false;
-                cameraManager.ClearLockOnTargets();
-            }
-
-            if (flag_LockOn && input_Right_Stick_Left)
-            {
-                input_Right_Stick_Left = false;
-                cameraManager.HandleLockOn();
-
-                if (cameraManager.leftLockTarget != null)
-                {
-                    cameraManager.currentLockOnTarget = cameraManager.leftLockTarget;
-                }
-            }
-
-            if (flag_LockOn && input_Right_Stick_Right)
-            {
-                input_Right_Stick_Right = false;
-                cameraManager.HandleLockOn();
-
-                if (cameraManager.rightLockTarget != null)
-                {
-                    cameraManager.currentLockOnTarget = cameraManager.rightLockTarget;
-                }
-            }
-        }
-
         // tbd - something wrong with weaponslotmanager.xxx here
         private void HandleSheathInput()
         {
@@ -410,9 +364,11 @@ namespace BON
 
         private void HandleCriticalAttackInput()
         {
-            if (input_CriticalAttack && !playerManager.isInteracting)
+            bool requested = input_CriticalAttack;
+            input_CriticalAttack = false;
+            if (requested && !playerStats.isDead && !playerAnimatorHandler.animator.GetBool("isInteracting") &&
+                !uiManager.leftPanel.activeSelf && !uiManager.selectWindow.activeSelf)
             {
-                input_CriticalAttack = false;
                 playerAttacker.AttemptBackStabOrParry();
             }
         }

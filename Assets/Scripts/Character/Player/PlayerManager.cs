@@ -12,6 +12,7 @@ namespace BON
         private PlayerStats playerStats;
         private PlayerAnimatorHandler playerAnimatorHandler;
         private PlayerLocomotion playerLocomotion;
+        private PlayerAttacker playerAttacker;
 
         [Header("User Interface")]
         public GameObject interactablePopUp;
@@ -54,6 +55,7 @@ namespace BON
             playerStats = GetComponent<PlayerStats>();
             playerLocomotion = GetComponent<PlayerLocomotion>();
             playerAnimatorHandler = GetComponentInChildren<PlayerAnimatorHandler>();
+            playerAttacker = GetComponentInChildren<PlayerAttacker>();
             interactableUI = FindObjectOfType<InteractableUI>();
             backStabCollider = GetComponentInChildren<CriticalDamageCollider>();
         }
@@ -62,6 +64,7 @@ namespace BON
         void Update()
         {
             float delta = Time.deltaTime;
+            playerAttacker.TickAttackState();
 
             isInteracting = animator.GetBool("isInteracting");
             canDoCombo = animator.GetBool("canDoCombo");
@@ -87,6 +90,7 @@ namespace BON
             playerLocomotion.HandleRollingAndSprinting(delta);
             playerLocomotion.HandleJumping();
             playerLocomotion.HandleActionCancel();
+            playerLocomotion.UpdateLocomotionAnimation();
 
             playerStats.PassiveRegenerateHealth();
             playerStats.PassiveRegenerateStamina();
@@ -101,6 +105,8 @@ namespace BON
         {
             float delta = Time.fixedDeltaTime;
 
+            if (playerStats.isDead)
+                return;
             playerLocomotion.HandleMovement(delta);
             playerLocomotion.HandleFalling(delta, playerLocomotion.moveDirection);
             playerLocomotion.HandleRotation(delta);

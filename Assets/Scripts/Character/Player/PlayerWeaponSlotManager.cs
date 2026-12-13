@@ -34,12 +34,14 @@ namespace BON
         public DamageCollider rightHandDamageCollider;
 
         private Animator animator;
+        private PlayerAttacker playerAttacker;
 
         private QuickSlotsUI quickslotsUI;
 
         private void Awake()
         {
             animator = GetComponent<Animator>();
+            playerAttacker = GetComponent<PlayerAttacker>();
             quickslotsUI = FindObjectOfType<QuickSlotsUI>();
             playerStats = GetComponentInParent<PlayerStats>();
             inputManager = GetComponentInParent<InputManager>();
@@ -164,33 +166,46 @@ namespace BON
             rightHandDamageCollider.CurrentWeaponDamage = playerInventory.rightWeapon.baseDamage;
         }
 
-        public void OpenDamageCollider()
+        public void OpenDamageCollider(AnimationEvent evt)
         {
-            if (playerManager.isUsingRightHand)
-                rightHandDamageCollider.EnableDamageCollider();
+            if (!playerAttacker.OwnsAttackEvent(evt)) return;
+            if (animator.GetBool("isUsingRightHand"))
+                rightHandDamageCollider?.EnableDamageCollider();
 
-            else if (playerManager.isUsingLeftHand)
-                leftHandDamageCollider.EnableDamageCollider();
+            else if (animator.GetBool("isUsingLeftHand"))
+                leftHandDamageCollider?.EnableDamageCollider();
+
+            playerAttacker.OnHitWindowOpened();
         }
 
-        public void CloseDamageCollider()
+        public void CloseDamageCollider(AnimationEvent evt)
         {
-            if (playerManager.isUsingRightHand)
+            if (!playerAttacker.OwnsAttackEvent(evt)) return;
+            CloseAllDamageColliders();
+
+            playerAttacker.OnHitWindowClosed();
+        }
+
+        public void CloseAllDamageColliders()
+        {
+            if (rightHandDamageCollider != null)
                 rightHandDamageCollider.DisableDamageCollider();
 
-            else if (playerManager.isUsingLeftHand)
+            if (leftHandDamageCollider != null)
                 leftHandDamageCollider.DisableDamageCollider();
         }
         #endregion
 
         #region Handle Weapon's Stamina Draining
-        public void DrainStaminaLightAttack()
+        public void DrainStaminaLightAttack(AnimationEvent evt)
         {
+            if (!playerAttacker.OwnsAttackEvent(evt) || attackingWeapon == null) return;
             playerStats.TakeStaminaDamage(Mathf.RoundToInt(attackingWeapon.baseStamina * attackingWeapon.lightAttackMultiplier));
         }
 
-        public void DrainStaminaHeavyAttack()
+        public void DrainStaminaHeavyAttack(AnimationEvent evt)
         {
+            if (!playerAttacker.OwnsAttackEvent(evt) || attackingWeapon == null) return;
             playerStats.TakeStaminaDamage(Mathf.RoundToInt(attackingWeapon.baseStamina * attackingWeapon.heavyAttackMultiplier));
         }
         #endregion

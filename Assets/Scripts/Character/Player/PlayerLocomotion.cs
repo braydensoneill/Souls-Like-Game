@@ -11,10 +11,11 @@ namespace BON
         private PlayerManager playerManager;
         private PlayerStats playerStats;
         private Transform cameraObject;
-        private CameraManager cameraManager;
+        private Camera _camera;
         private InputManager inputManager;
         [HideInInspector] public Transform myTransform;
         [HideInInspector] public PlayerAnimatorHandler playerAnimatorHandler;
+        private PlayerAttacker playerAttacker;
 
         // This should be moved to the References section and the references section should be renamed "general"
         [Header("General")]
@@ -35,6 +36,32 @@ namespace BON
         [SerializeField] private float _rotationSpeed = 10;
         [SerializeField] private float _fallSpeed = 20;
         [SerializeField] private float _jumpHeight = 1;
+
+        [Header("Strafe Mode")]
+        [Tooltip("Seconds after an attack or spell that the player keeps facing the camera direction and strafes, before returning to free movement")]
+        [SerializeField] private float _strafeDuration = 3f;
+        [Tooltip("How far (metres) the crosshair looks for something to aim at when turning the player")]
+        [SerializeField] private float _crosshairAimDistance = 100f;
+        private float _strafeUntil = float.NegativeInfinity;
+        private bool _combatInputHeld;
+
+        // True while movement is camera-relative: the player faces the camera direction and shuffles left/right/back
+        public bool isStrafing => _combatInputHeld || Time.time < _strafeUntil;
+
+        // Holding aims smoothly; unlike starting an attack it must not snap the facing
+        // every frame or override a committed roll/attack's rotation permission.
+        public void SetCombatInputHeld(bool held)
+        {
+            if (held || _combatInputHeld)
+                _strafeUntil = Time.time + Mathf.Max(0, _strafeDuration);
+            _combatInputHeld = held;
+        }
+
+        public void ClearCombatInputHold()
+        {
+            _combatInputHeld = false;
+            _strafeUntil = float.NegativeInfinity;
+        }
 
         [Header("Airborne")]
         [Tooltip("Seconds after stepping off a ledge before the Fall animation kicks in, so small drops keep the run cycle")]
@@ -155,18 +182,19 @@ namespace BON
 
         private void Awake()
         {
-            cameraManager = FindObjectOfType<CameraManager>();
             playerManager = GetComponent<PlayerManager>();
             playerStats = GetComponent<PlayerStats>();
             rigidbody = GetComponent<Rigidbody>();
             inputManager = GetComponent<InputManager>();
             playerAnimatorHandler = GetComponentInChildren<PlayerAnimatorHandler>();
+            playerAttacker = GetComponentInChildren<PlayerAttacker>();
         }
 
         // Start is called before the first frame update
         void Start()
         {
             cameraObject = Camera.main.transform;
+            _camera = Camera.main;
             myTransform = transform;
 
             playerAnimatorHandler.Initialise();
@@ -183,125 +211,125 @@ namespace BON
 
         public void HandleRotation(float _delta)
         {
-            if (playerAnimatorHandler.canRotate)
+            // Air control owns rotation in flight. Read the current animator permission,
+            // not the cached flag from before this frame's action started.
+            if (playerStats.isDead || playerManager.isAirborne ||
+                (playerAnimatorHandler.animator.GetBool("isInteracting") &&
+                 !playerAnimatorHandler.animator.GetBool("canRotate")))
+                return;
+
+            Vector3 _targetDir;
+
+            // Strafing: keep facing where the camera looks. Sprinting breaks out and runs toward the stick.
+            if (isStrafing && !WantsSprint)
+                _targetDir = GetCameraForward();
+
+            // Free movement: face the direction of travel
+            else
+                _targetDir = GetMovementInput();
+
+            _targetDir.y = 0;
+            _targetDir.Normalize();
+
+            if (_targetDir == Vector3.zero)
+                _targetDir = myTransform.forward;
+
+            Quaternion _tr = Quaternion.LookRotation(_targetDir);
+            myTransform.rotation = Quaternion.Slerp(myTransform.rotation, _tr, 1f - Mathf.Exp(-_rotationSpeed * _delta));
+        }
+
+        private Vector3 GetCameraForward()
+        {
+            Vector3 forward = Vector3.ProjectOnPlane(cameraObject.forward, Vector3.up);
+            return forward.sqrMagnitude > 0.0001f ? forward.normalized : myTransform.forward;
+        }
+
+        private Vector3 GetMovementInput()
+        {
+            Vector3 forward = GetCameraForward();
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            return Vector3.ClampMagnitude(forward * inputManager.vertical + right * inputManager.horizontal, 1f);
+        }
+
+        private bool WantsSprint => !_combatInputHeld && !playerManager.isBlocking &&
+            inputManager.flag_Sprint && inputManager.moveAmount > 0.5f &&
+            (!playerManager.isInCombat || playerStats.stamina_Current > 0);
+
+        private float GetGroundSpeed()
+        {
+            float amount = inputManager.moveAmount;
+            if (WantsSprint)
+                return _sprintSpeed;
+            return amount <= 0.5f ? _walkSpeed * (amount / 0.5f)
+                : Mathf.Lerp(_walkSpeed, _movementSpeed, (amount - 0.5f) / 0.5f);
+        }
+
+        // Turns the player toward the crosshair and switches to camera-relative movement for _strafeDuration.
+        // Called when the player attacks or casts a spell; repeated calls refresh the timer.
+        public void EnterStrafeMode()
+        {
+            _strafeUntil = Time.time + _strafeDuration;
+            FaceCrosshair();
+        }
+
+        private void FaceCrosshair()
+        {
+            Ray _ray = _camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0));
+
+            // Start the ray at the player, so walls/props between the camera and the player aren't aimed at
+            float _skip = Mathf.Max(0, Vector3.Dot(myTransform.position - _ray.origin, _ray.direction));
+            _ray.origin += _ray.direction * _skip;
+
+            Vector3 _aimPoint = Physics.Raycast(_ray, out RaycastHit _hit, _crosshairAimDistance, _ignoreForGroundCheck, QueryTriggerInteraction.Ignore)
+                ? _hit.point
+                : _ray.GetPoint(_crosshairAimDistance);
+
+            Vector3 _direction = _aimPoint - myTransform.position;
+            _direction.y = 0;
+
+            // Aim point right on top of the player - just use the camera's heading
+            if (_direction.sqrMagnitude < 1f)
             {
-                // Check if the player is currently locked on to a target
-                if (inputManager.flag_LockOn)
-                {
-                    // Sprinting while locked on
-                    if (inputManager.flag_Sprint)
-                    {
-                        Vector3 targetDirection = Vector3.zero;
-                        targetDirection = cameraManager.cameraTransform.forward * inputManager.vertical;
-                        targetDirection += cameraManager.cameraTransform.right * inputManager.horizontal;
-                        targetDirection.Normalize();
-                        targetDirection.y = 0;
-
-                        if (targetDirection == Vector3.zero)
-                        {
-                            targetDirection = transform.forward;
-                        }
-
-                        Quaternion tr = Quaternion.LookRotation(targetDirection);
-                        Quaternion targetRotation = Quaternion.Slerp(transform.rotation, tr, _rotationSpeed * Time.deltaTime);
-
-                        transform.rotation = targetRotation;
-                    }
-
-                    // Not sprinting or rolling while locked on
-                    else
-                    {
-                        Vector3 rotationDirection = moveDirection;
-                        rotationDirection = cameraManager.currentLockOnTarget.transform.position - transform.position;
-                        rotationDirection.y = 0;
-                        rotationDirection.Normalize();
-                        Quaternion tr = Quaternion.LookRotation(rotationDirection);
-                        Quaternion targetRotation = Quaternion.Slerp(transform.rotation, tr, _rotationSpeed * Time.deltaTime);
-                        transform.rotation = targetRotation;
-                    }
-                }
-
-                // Check if the player is NOT currently locked on to a target
-                else
-                {
-                    Vector3 _targetDir = Vector3.zero;
-                    float _moveOverride = inputManager.moveAmount;
-
-                    _targetDir = cameraObject.forward * inputManager.vertical;
-                    _targetDir += cameraObject.right * inputManager.horizontal;
-
-                    _targetDir.Normalize();
-                    _targetDir.y = 0;
-
-                    if (_targetDir == Vector3.zero)
-                        _targetDir = myTransform.forward;
-
-                    float _rs = _rotationSpeed;
-
-                    Quaternion _tr = Quaternion.LookRotation(_targetDir);
-                    Quaternion _targetRotation = Quaternion.Slerp(myTransform.rotation, _tr, _rs * _delta);
-
-                    myTransform.rotation = _targetRotation;
-                }
+                _direction = cameraObject.forward;
+                _direction.y = 0;
             }
+
+            if (_direction.sqrMagnitude > 0.0001f)
+                myTransform.rotation = Quaternion.LookRotation(_direction);
         }
 
         public void HandleMovement(float delta)
         {
+            if (playerStats.isDead)
+                return;
             // Read the animator directly: playerManager.isInteracting is only refreshed in Update,
             // so it lags behind an action (roll/jump) started earlier this frame.
             // In the air, HandleFalling owns the rigidbody.
             if (playerAnimatorHandler.animator.GetBool("isInteracting") || playerManager.isAirborne)
             {
-                // Keep the locomotion blend tracking the stick underneath the action, so control returns
-                // straight into the right walk/run cycle instead of catching up from a stale pose
-                UpdateLocomotionAnimation(inputManager.flag_Sprint && inputManager.moveAmount > 0.5f);
+                playerManager.isSprinting = false;
                 return;
             }
 
-            moveDirection = cameraObject.forward * inputManager.vertical;
-            moveDirection += cameraObject.right * inputManager.horizontal;
-            moveDirection.Normalize();
-            moveDirection.y = 0;
-
-            float speed = _movementSpeed;
-
-            if (inputManager.moveAmount < 0.5)
-            {
-                moveDirection *= _walkSpeed;
-                playerManager.isSprinting = false;
-            }
-
-            else if (inputManager.flag_Sprint && inputManager.moveAmount > 0.5)
-            {
-                speed = _sprintSpeed;
-                playerManager.isSprinting = true;
-                moveDirection *= speed;
-
-                // Sprinting only costs stamina in combat
-                if (playerManager.isInCombat)
-                    playerStats.TakeStaminaDamage(sprintCost * delta);
-            }
-
-            else
-            {
-                moveDirection *= speed;
-                playerManager.isSprinting = false;
-            }
+            // Flatten the camera basis BEFORE normalizing: looking down must not slow
+            // forward movement or skew a 45-degree diagonal toward sideways movement.
+            moveDirection = GetMovementInput().normalized * GetGroundSpeed();
+            playerManager.isSprinting = WantsSprint;
+            if (playerManager.isSprinting && playerManager.isInCombat)
+                playerStats.TakeStaminaDamage(sprintCost * delta);
 
             Vector3 _projectedVelocity = Vector3.ProjectOnPlane(moveDirection, _normalVector);
             rigidbody.linearVelocity = _projectedVelocity;
 
-            UpdateLocomotionAnimation(playerManager.isSprinting);
         }
 
-        private void UpdateLocomotionAnimation(bool isSprinting)
+        public void UpdateLocomotionAnimation()
         {
-            if (inputManager.flag_LockOn && inputManager.flag_Sprint == false)
-                playerAnimatorHandler.UpdateAnimatorValues(inputManager.vertical, inputManager.horizontal, isSprinting);
-
-            else
-                playerAnimatorHandler.UpdateAnimatorValues(inputManager.moveAmount, 0, isSprinting);
+            // Run once per rendered frame, including beneath an attack. Express intended
+            // travel in CHARACTER space so the feet agree with motion while turning, on
+            // entering strafe mode, and when its timer expires. No direction snapping.
+            Vector3 local = myTransform.InverseTransformDirection(GetMovementInput());
+            playerAnimatorHandler.UpdateAnimatorValues(local.z, local.x, WantsSprint);
         }
 
         private bool IsBuffered(float pressedAt)
@@ -309,11 +337,11 @@ namespace BON
             return Time.time - pressedAt <= _inputBufferTime;
         }
 
-        // Lets input cut the recovery tail of a roll/backstep short, so the player isn't locked out
+        // Lets input cut the recovery tail of an attack, roll or backstep short, so the player isn't locked out
         // of control while the animation finishes settling
         public void HandleActionCancel()
         {
-            if (playerManager.isAirborne || _isLanding)
+            if (playerStats.isDead || playerManager.isAirborne || _isLanding)
                 return;
 
             Animator _animator = playerAnimatorHandler.animator;
@@ -321,9 +349,20 @@ namespace BON
             if (!_animator.GetBool("isInteracting") || _animator.IsInTransition(_overrideLayerIndex))
                 return;
 
-            bool _wantsToAct = inputManager.moveAmount > 0 || IsBuffered(_rollBufferedAt) || IsBuffered(_jumpBufferedAt);
+            bool _wantsToDodge = IsBuffered(_rollBufferedAt) || IsBuffered(_jumpBufferedAt);
+            bool _wantsToMove = inputManager.moveAmount > 0;
 
-            if (!_wantsToAct)
+            // Attacks commit through the wind-up and swing. Once the swing ends a roll/jump can cut the
+            // follow-through, and movement can a moment later. Attack presses chain through the combo window instead.
+            if (playerAttacker.CanDodgeCancel)
+            {
+                if (_wantsToDodge || (_wantsToMove && playerAttacker.CanMoveCancel))
+                    CancelCurrentAction();
+
+                return;
+            }
+
+            if (!_wantsToDodge && !_wantsToMove && !playerAttacker.HasBufferedAttack)
                 return;
 
             AnimatorStateInfo _state = _animator.GetCurrentAnimatorStateInfo(_overrideLayerIndex);
@@ -333,16 +372,23 @@ namespace BON
                 if (!_state.IsName(_window.stateName) || _state.normalizedTime < _window.cancelFrom)
                     continue;
 
-                landingCarryVelocity = Vector3.zero;
-                _animator.SetBool("isInvulnerable", false);
-                playerAnimatorHandler.PlayTargetAnimation("Empty", false, true, _cancelBlendTime);
-                playerManager.isInteracting = false;
+                CancelCurrentAction();
                 return;
             }
         }
 
+        private void CancelCurrentAction()
+        {
+            playerAttacker.EndAttack();
+            landingCarryVelocity = Vector3.zero;
+            playerAnimatorHandler.animator.SetBool("isInvulnerable", false);
+            playerAnimatorHandler.PlayTargetAnimation("Empty", false, true, _cancelBlendTime);
+            playerManager.isInteracting = false;
+        }
+
         public void HandleRollingAndSprinting(float delta)
         {
+            if (playerStats.isDead) return;
             // In the air a roll press is buffered: touching down shortly after turns the landing into a roll
             if (playerManager.isAirborne)
             {
@@ -368,6 +414,7 @@ namespace BON
                 return;
 
             _rollBufferedAt = float.NegativeInfinity;
+            playerAttacker.ClearBufferedAttack();
 
             moveDirection = cameraObject.forward * inputManager.vertical;
             moveDirection += cameraObject.right * inputManager.horizontal;
@@ -527,9 +574,7 @@ namespace BON
 
             if (!wallAhead && inputManager.moveAmount > 0)
             {
-                Vector3 _input = cameraObject.forward * inputManager.vertical + cameraObject.right * inputManager.horizontal;
-                _input.y = 0;
-                _input = _input.normalized * inputManager.moveAmount;
+                Vector3 _input = GetMovementInput();
 
                 // Steering can redirect momentum, but not build more than the player left the ground with
                 _horizontal += _input * _airControl * delta;
@@ -539,7 +584,7 @@ namespace BON
             // Face the direction of travel
             if (_horizontal.sqrMagnitude > 0.25f)
             {
-                Quaternion _travelRotation = Quaternion.LookRotation(_horizontal);
+                Quaternion _travelRotation = Quaternion.LookRotation(isStrafing && !WantsSprint ? GetCameraForward() : _horizontal);
                 myTransform.rotation = Quaternion.Slerp(myTransform.rotation, _travelRotation, _rotationSpeed * 0.5f * delta);
             }
 
@@ -726,6 +771,7 @@ namespace BON
 
         public void HandleJumping()
         {
+            if (playerStats.isDead) return;
             // Remember the press, so a jump tapped just before touchdown or near the end of a roll still comes out
             if (inputManager.input_Jump)
                 _jumpBufferedAt = Time.time;
@@ -743,6 +789,7 @@ namespace BON
                 return;
 
             _jumpBufferedAt = float.NegativeInfinity;
+            playerAttacker.ClearBufferedAttack();
 
             // Direction XZ - toward the stick, or straight up when standing still
             moveDirection = cameraObject.forward * inputManager.vertical * inputManager.moveAmount;

@@ -24,6 +24,15 @@ namespace BON
 
         public List<WeaponItem> weaponsInventory;
 
+        public HandEquipment GetHandEquipment(WeaponItem weapon)
+        {
+            if (weapon == null || weapon.isUnarmed || weapon == unarmedWeapon) return HandEquipment.Empty;
+            if (weapon.isTwoHand) return HandEquipment.TwoHanded;
+            if (weapon.isShield) return HandEquipment.Shield;
+            if (weapon.isBow) return HandEquipment.Bow;
+            return HandEquipment.OneHanded;
+        }
+
         private void Awake()
         {
             weaponSlotManager = GetComponentInChildren<PlayerWeaponSlotManager>();

@@ -12,6 +12,7 @@ namespace BON
         private PlayerInventory playerInventory;
         private InputManager inputManager;
         private PlayerWeaponSlotManager playerWeaponSlotManager;
+        private PlayerLocomotion playerLocomotion;
 
         public string lastAttack;
 
@@ -21,6 +22,62 @@ namespace BON
         private LayerMask backStabLayer = 1 << 13;
         private LayerMask parryLayer = 1 << 14;
 
+        [Header("Attack Responsiveness")]
+        [Tooltip("Fraction of each attack clip skipped at the start, cutting dead wind-up (Path of Exile style). " +
+                 "Must stay below the clip's first animation event - the current sword clips open their hitbox at ~23%")]
+        [Range(0, 0.2f)] [SerializeField] private float _attackStartTrim = 0.08f;
+        [Tooltip("Cross-fade into an attack. Lower = snappier, higher = smoother")]
+        [SerializeField] private float _attackBlendIn = 0.1f;
+        [Tooltip("Playback speed before the hitbox opens. Faster wind-up = more responsive, less telegraphed")]
+        [SerializeField] private float _windupSpeed = 1.25f;
+        [Tooltip("Playback speed while the hitbox is open. Kept at 1 so hits keep their weight")]
+        [SerializeField] private float _activeSpeed = 1f;
+        [Tooltip("Playback speed after the hitbox closes (follow-through)")]
+        [SerializeField] private float _recoverySpeed = 1.2f;
+        [Tooltip("Seconds into the recovery before stick movement can cancel it. Roll/jump can cancel as soon as the swing ends")]
+        [SerializeField] private float _moveCancelDelay = 0.2f;
+        [Tooltip("Seconds an attack press is remembered while another action plays, so it fires as soon as possible")]
+        [SerializeField] private float _attackBufferTime = 0.3f;
+
+        private enum AttackPhase { None, Windup, Active, Recovery }
+        private AttackPhase _phase;
+        private Animator _animator;
+        private int _overrideLayerIndex;
+        private int _attackStateHash;
+        private int _attackStartFrame;
+        private float _recoveryStartedAt;
+        private float _bufferedAttackAt = float.NegativeInfinity;
+        private bool _bufferedAttackIsLeft;
+        private bool _bufferedAttackIsHeavy;
+        private WeaponItem _bufferedWeapon;
+        private WeaponItem _comboWeapon;
+        private bool _comboIsLeft;
+        private static readonly int AttackSpeed = Animator.StringToHash("AttackSpeed");
+
+        // Roll/jump may cut the attack short once the swing has finished
+        public bool CanDodgeCancel => _phase == AttackPhase.Recovery && IsAttackStateCurrent();
+
+        // Stick movement may cut the attack short a little later, so the follow-through still reads
+        public bool CanMoveCancel => CanDodgeCancel && Time.time - _recoveryStartedAt >= _moveCancelDelay;
+
+        public bool HasBufferedAttack => Time.time - _bufferedAttackAt <= _attackBufferTime;
+
+        private bool CanChain(WeaponItem weapon, bool isLeft)
+        {
+            if (!CanDodgeCancel || !_animator.GetBool("canDoCombo") || weapon != _comboWeapon || isLeft != _comboIsLeft)
+                return false;
+            return weapon.isTwoHand
+                ? lastAttack == weapon.TH_Sword_Light_Attack_01 || lastAttack == weapon.TH_Sword_Light_Attack_02
+                : isLeft
+                    ? lastAttack == weapon.OH_Sword_Light_Attack_Left_01 || lastAttack == weapon.OH_Sword_Light_Attack_Left_02
+                    : lastAttack == weapon.OH_Sword_Light_Attack_Right_01 || lastAttack == weapon.OH_Sword_Light_Attack_Right_02;
+        }
+
+        public void ClearBufferedAttack()
+        {
+            _bufferedAttackAt = float.NegativeInfinity;
+        }
+
         private void Awake()
         {
             playerAnimatorHandler = GetComponent<PlayerAnimatorHandler>();
@@ -29,7 +86,168 @@ namespace BON
             playerInventory = GetComponentInParent<PlayerInventory>();
             inputManager = GetComponentInParent<InputManager>();
             playerWeaponSlotManager = GetComponent<PlayerWeaponSlotManager>();
+            playerLocomotion = GetComponentInParent<PlayerLocomotion>();
+            _animator = GetComponent<Animator>();
+            _overrideLayerIndex = _animator.GetLayerIndex("Override");
         }
+
+        public void TickAttackState()
+        {
+            TrackAttack();
+        }
+
+        #region Attack Pacing
+        // Starts an attack trimmed and sped up, and turns the player toward the crosshair
+        private void PlayAttack(string stateName, WeaponItem weapon, bool isLeft)
+        {
+            if (string.IsNullOrEmpty(stateName) || playerStats.isDead || playerManager.isAirborne)
+                return;
+            int stateHash = Animator.StringToHash("Override." + stateName);
+            if (_overrideLayerIndex < 0 || !_animator.HasState(_overrideLayerIndex, stateHash))
+                return;
+
+            EndAttack();
+            _bufferedAttackAt = float.NegativeInfinity;
+            playerLocomotion.EnterStrafeMode();
+            // This blend duration is seconds, independent of the outgoing clip length.
+            _animator.SetBool("isInteracting", true);
+            SetBlockingHand(BlockingHand.None);
+            _animator.SetBool("canRotate", false);
+            _animator.SetBool("canDoCombo", false);
+            _animator.SetBool("isUsingLeftHand", isLeft);
+            _animator.SetBool("isUsingRightHand", !isLeft);
+            playerManager.isInteracting = true;
+            playerManager.canDoCombo = false;
+            playerManager.isUsingLeftHand = isLeft;
+            playerManager.isUsingRightHand = !isLeft;
+            playerWeaponSlotManager.attackingWeapon = weapon;
+            _comboWeapon = weapon;
+            _comboIsLeft = isLeft;
+            lastAttack = stateName;
+            // Convert the existing normalized trim to seconds using the actual attack clip.
+            float trimSeconds = 0f;
+            foreach (AnimationClip clip in _animator.runtimeAnimatorController.animationClips)
+            {
+                if (clip.name != stateName) continue;
+                trimSeconds = Mathf.Clamp(_attackStartTrim, 0f, 0.2f) * clip.length;
+                foreach (AnimationEvent evt in clip.events)
+                    trimSeconds = Mathf.Min(trimSeconds, Mathf.Max(0f, evt.time - 1f / clip.frameRate));
+                break;
+            }
+            _animator.CrossFadeInFixedTime(stateHash, _attackBlendIn, _overrideLayerIndex, trimSeconds);
+
+            _phase = AttackPhase.Windup;
+            _attackStateHash = stateHash;
+            _attackStartFrame = Time.frameCount;
+            _animator.SetFloat(AttackSpeed, Mathf.Max(0.1f, _windupSpeed));
+        }
+
+        private bool IsAttackStateCurrent()
+        {
+            if (_overrideLayerIndex < 0 || !_animator.enabled || playerStats.isDead) return false;
+            // When blending OUT, the destination owns gameplay immediately.
+            AnimatorStateInfo state = _animator.IsInTransition(_overrideLayerIndex)
+                ? _animator.GetNextAnimatorStateInfo(_overrideLayerIndex)
+                : _animator.GetCurrentAnimatorStateInfo(_overrideLayerIndex);
+            return state.fullPathHash == _attackStateHash && _animator.GetBool("isInteracting");
+        }
+
+        public bool OwnsAttackEvent(AnimationEvent evt)
+        {
+            return _phase != AttackPhase.None && IsAttackStateCurrent() &&
+                evt.animatorStateInfo.fullPathHash == _attackStateHash;
+        }
+
+        // Called by the OpenDamageCollider animation event
+        public void OnHitWindowOpened()
+        {
+            if (_phase == AttackPhase.None)
+                return;
+
+            _phase = AttackPhase.Active;
+            _animator.SetFloat(AttackSpeed, Mathf.Max(0.1f, _activeSpeed));
+        }
+
+        // Called by the CloseDamageCollider animation event
+        public void OnHitWindowClosed()
+        {
+            if (_phase == AttackPhase.None)
+                return;
+
+            _phase = AttackPhase.Recovery;
+            _recoveryStartedAt = Time.time;
+            _animator.SetFloat(AttackSpeed, Mathf.Max(0.1f, _recoverySpeed));
+        }
+
+        public void EndAttack()
+        {
+            if (_phase == AttackPhase.None)
+                return;
+
+            _phase = AttackPhase.None;
+            _animator.SetFloat(AttackSpeed, 1f);
+            _animator.SetBool("canDoCombo", false);
+            _animator.SetBool("isUsingRightHand", false);
+            _animator.SetBool("isUsingLeftHand", false);
+            playerManager.canDoCombo = false;
+            playerManager.isUsingRightHand = playerManager.isUsingLeftHand = false;
+
+            // An attack interrupted mid-swing (e.g. by a hit) never reaches its CloseDamageCollider event
+            playerWeaponSlotManager.CloseAllDamageColliders();
+        }
+
+        // Restores normal speed once the attack finishes or something else replaces it
+        private void TrackAttack()
+        {
+            if (_phase == AttackPhase.None)
+                return;
+
+            // The animator picks up the CrossFade on its next update
+            if (Time.frameCount <= _attackStartFrame + 1)
+                return;
+
+            if (!IsAttackStateCurrent())
+                EndAttack();
+        }
+
+        private void OnDisable()
+        {
+            _bufferedAttackAt = float.NegativeInfinity;
+            EndAttack();
+        }
+
+        private void BufferAttack(bool isLeft, bool isHeavy)
+        {
+            _bufferedAttackAt = Time.time;
+            _bufferedAttackIsLeft = isLeft;
+            _bufferedAttackIsHeavy = isHeavy;
+            _bufferedWeapon = isLeft ? playerInventory.leftWeapon : playerInventory.rightWeapon;
+        }
+
+        // Fires an attack pressed during another action as soon as it can come out (combo window or free)
+        public void HandleBufferedAttack()
+        {
+            WeaponItem equipped = _bufferedAttackIsLeft ? playerInventory.leftWeapon : playerInventory.rightWeapon;
+            if (playerStats.isDead || equipped != _bufferedWeapon)
+            {
+                _bufferedAttackAt = float.NegativeInfinity;
+                return;
+            }
+            if (!HasBufferedAttack || playerManager.isAirborne)
+                return;
+
+            if (_animator.GetBool("isInteracting") && !CanChain(equipped, _bufferedAttackIsLeft))
+                return;
+
+            _bufferedAttackAt = float.NegativeInfinity;
+
+            if (_bufferedAttackIsLeft)
+                PerformLBMeleeAction(_bufferedAttackIsHeavy);
+
+            else
+                PerformRBMeleeAction(_bufferedAttackIsHeavy);
+        }
+        #endregion
 
         public void HandleWeaponCombo(WeaponItem weapon, bool isLeftAttack = false)
         {
@@ -37,18 +255,32 @@ namespace BON
             if (playerStats.stamina_Current <= 0)
                 return;
 
-            if (inputManager.flag_Combo)
+            if (inputManager.flag_Combo && CanDodgeCancel && weapon == _comboWeapon && isLeftAttack == _comboIsLeft)
             {
                 playerAnimatorHandler.animator.SetBool("canDoCombo", false);
 
+                string _comboAttack = null;
+
                 if (lastAttack == weapon.OH_Sword_Light_Attack_Right_01 && isLeftAttack == false)
-                    playerAnimatorHandler.PlayTargetAnimation(weapon.OH_Sword_Light_Attack_Right_02, true);
+                    _comboAttack = weapon.OH_Sword_Light_Attack_Right_02;
 
                 else if (lastAttack == weapon.OH_Sword_Light_Attack_Left_01 && isLeftAttack == true)
-                    playerAnimatorHandler.PlayTargetAnimation(weapon.OH_Sword_Light_Attack_Left_02, true);
+                    _comboAttack = weapon.OH_Sword_Light_Attack_Left_02;
 
                 else if (lastAttack == weapon.TH_Sword_Light_Attack_01)
-                    playerAnimatorHandler.PlayTargetAnimation(weapon.TH_Sword_Light_Attack_02, true);
+                    _comboAttack = weapon.TH_Sword_Light_Attack_02;
+
+                else if (lastAttack == weapon.TH_Sword_Light_Attack_02)
+                    _comboAttack = weapon.TH_Sword_Light_Attack_01;
+
+                else if (lastAttack == weapon.OH_Sword_Light_Attack_Right_02 && !isLeftAttack)
+                    _comboAttack = weapon.OH_Sword_Light_Attack_Right_01;
+
+                else if (lastAttack == weapon.OH_Sword_Light_Attack_Left_02 && isLeftAttack)
+                    _comboAttack = weapon.OH_Sword_Light_Attack_Left_01;
+
+                if (_comboAttack != null)
+                    PlayAttack(_comboAttack, weapon, isLeftAttack);
             }
         }
 
@@ -62,8 +294,7 @@ namespace BON
 
             if (weapon.isTwoHand)
             {
-                playerAnimatorHandler.PlayTargetAnimation(weapon.TH_Sword_Light_Attack_01, true);
-                lastAttack = weapon.TH_Sword_Light_Attack_01;
+                PlayAttack(weapon.TH_Sword_Light_Attack_01, weapon, isLeftAttack);
             }
 
             else
@@ -72,14 +303,12 @@ namespace BON
 
                 if (isLeftAttack == true)
                 {
-                    playerAnimatorHandler.PlayTargetAnimation(weapon.OH_Sword_Light_Attack_Left_01, true);
-                    lastAttack = weapon.OH_Sword_Light_Attack_Left_01;
+                    PlayAttack(weapon.OH_Sword_Light_Attack_Left_01, weapon, true);
                 }
 
                 else if (isLeftAttack == false)
                 {
-                    playerAnimatorHandler.PlayTargetAnimation(weapon.OH_Sword_Light_Attack_Right_01, true);
-                    lastAttack = weapon.OH_Sword_Light_Attack_Right_01;
+                    PlayAttack(weapon.OH_Sword_Light_Attack_Right_01, weapon, false);
                 }
             }
         }
@@ -99,8 +328,7 @@ namespace BON
 
             else
             {
-                playerAnimatorHandler.PlayTargetAnimation(weapon.OH_Heavy_Attack_01, true);
-                lastAttack = weapon.OH_Sword_Light_Attack_Right_01;
+                PlayAttack(weapon.OH_Heavy_Attack_01, weapon, false);
             }
         }
 
@@ -125,11 +353,6 @@ namespace BON
                     flag_HeavyAttack_Right = false;
                     inputManager.timer_RB_Input = 0;
                 }
-            }
-
-            if (playerInventory.rightWeapon.isShield)
-            {
-                PerformRBBlockAction();
             }
 
             if (playerInventory.rightWeapon.isSpellCaster ||
@@ -162,11 +385,6 @@ namespace BON
                 }
             }
 
-            if (playerInventory.leftWeapon.isShield)
-            {
-                PerformLBBlockAction();
-            }
-
             if (playerInventory.leftWeapon.isSpellCaster ||
                 playerInventory.leftWeapon.isFaithCaster ||
                 playerInventory.leftWeapon.isPyroCaster)
@@ -197,7 +415,8 @@ namespace BON
         #region Attack Actions
         private void PerformRBMeleeAction(bool _isHeavyAttack)
         {
-            if (playerManager.canDoCombo)
+            if (playerStats.isDead || playerManager.isAirborne) return;
+            if (CanChain(playerInventory.rightWeapon, false))
             {
                 inputManager.flag_Combo = true;
                 HandleWeaponCombo(playerInventory.rightWeapon, false);
@@ -206,16 +425,16 @@ namespace BON
 
             else
             {
-                if (playerManager.isInteracting)
+                // Busy (mid-swing, rolling, landing...) - remember the press instead of dropping it
+                if (_animator.GetBool("isInteracting"))
+                {
+                    BufferAttack(false, _isHeavyAttack);
                     return;
+                }
 
-                if (playerManager.canDoCombo)
-                    return;
-
-                playerAnimatorHandler.animator.SetBool("isUsingRightHand", true);
-
-                if (_isHeavyAttack)
-                    Debug.Log("Performed heavy attack");
+                if (_isHeavyAttack && !playerInventory.rightWeapon.isTwoHand &&
+                    !string.IsNullOrEmpty(playerInventory.rightWeapon.OH_Heavy_Attack_01))
+                    HandleHeavyAttack(playerInventory.rightWeapon);
 
                 else
                     HandleLightAttack(playerInventory.rightWeapon);
@@ -225,7 +444,7 @@ namespace BON
         private void PerformRBMagicAction(WeaponItem _weapon)
         {
             // Don't allow to spam
-            if (playerManager.isInteracting)
+            if (playerStats.isDead || _animator.GetBool("isInteracting"))
                 return;
 
             // Check weapon type
@@ -238,6 +457,7 @@ namespace BON
                     if (playerStats.mana_Current >= playerInventory.currentSpell.manaCost)
                     {
                         // Cast the spell
+                        playerLocomotion.EnterStrafeMode();
                         playerInventory.currentSpell.AttemptoCastSpell(playerAnimatorHandler, playerStats);
                     }
 
@@ -251,7 +471,8 @@ namespace BON
 
         private void PerformLBMeleeAction(bool _isHeavyAttack)
         {
-            if (playerManager.canDoCombo)
+            if (playerStats.isDead || playerManager.isAirborne) return;
+            if (CanChain(playerInventory.leftWeapon, true))
             {
                 inputManager.flag_Combo = true;
                 HandleWeaponCombo(playerInventory.leftWeapon, true);
@@ -260,25 +481,21 @@ namespace BON
 
             else
             {
-                if (playerManager.isInteracting)
+                // Busy (mid-swing, rolling, landing...) - remember the press instead of dropping it
+                if (_animator.GetBool("isInteracting"))
+                {
+                    BufferAttack(true, _isHeavyAttack);
                     return;
+                }
 
-                if (playerManager.canDoCombo)
-                    return;
-
-                playerAnimatorHandler.animator.SetBool("isUsingLeftHand", true);
-
-                if (_isHeavyAttack)
-                    Debug.Log("Performed heavy attack");
-
-                else
-                    HandleLightAttack(playerInventory.leftWeapon, true);
+                // No left-hand heavy clip exists yet; a held input must not silently do nothing.
+                HandleLightAttack(playerInventory.leftWeapon, true);
             }
         }
 
         private void PerformWeaponSpecialLeft(bool isTwoHand)
         {
-            if (playerManager.isInteracting)
+            if (playerStats.isDead || _animator.GetBool("isInteracting"))
                 return;
 
             if (isTwoHand)
@@ -295,7 +512,7 @@ namespace BON
 
         private void PerformWeaponSpecialRight(/*no need to check for 2H here*/)
         {
-            if (playerManager.isInteracting)
+            if (playerStats.isDead || _animator.GetBool("isInteracting"))
                 return;
 
             // no need to check for 2H here
@@ -304,35 +521,34 @@ namespace BON
             playerAnimatorHandler.PlayTargetAnimation(playerInventory.rightWeapon.weapon_art, true);
         }
 
-        private void SuccessfullyCastSpell() // This function only calls a function in another script. It is also here so it can be called in an animation event()
+        private void SuccessfullyCastSpell(AnimationEvent evt)
         {
+            if (!playerAnimatorHandler.OwnsOverrideEvent(evt) || playerInventory.currentSpell == null) return;
             playerInventory.currentSpell.SuccessfullyCastSpell(playerAnimatorHandler, playerStats);
         }
         #endregion
 
         #region Defence Actions
-        private void PerformRBBlockAction()
+        public void SetBlockingHand(BlockingHand hand)
         {
-            // Ignore this if the player is interacting or already blocking
-            if (playerManager.isInteracting || playerManager.isBlocking)
-                return;
+            if (playerStats.isDead || playerManager.isAirborne || _animator.GetBool("isInteracting"))
+                hand = BlockingHand.None;
 
-            // Add functionality for if the shield is in the left hand here
-            playerAnimatorHandler.PlayTargetAnimation("Block_Shield_Right_Start", false, true);
+            bool right = hand == BlockingHand.Right;
+            bool left = hand == BlockingHand.Left;
+            bool changed = playerManager.isBlockingRightHand != right || playerManager.isBlockingLeftHand != left;
+            playerManager.isBlockingRightHand = right;
+            playerManager.isBlockingLeftHand = left;
+            playerManager.isBlockingTwoHand = false;
+            playerManager.isBlocking = right || left;
+            _animator.SetBool("isBlockingRightHand", right);
+            _animator.SetBool("isBlockingLeftHand", left);
+            _animator.SetBool("isBlockingTwoHand", false);
 
-            playerManager.isBlockingRightHand = true;
-        }
-
-        private void PerformLBBlockAction()
-        {
-            // Ignore this if the player is interacting or already blocking
-            if (playerManager.isInteracting || playerManager.isBlocking)
-                return;
-
-            // Add functionality for if the shield is in the right hand here
-            playerAnimatorHandler.PlayTargetAnimation("Block_Shield_Left_Start", false, true);
-
-            playerManager.isBlockingLeftHand = true;
+            // Reuse the occupied hand's existing guard start/loop/end states.
+            // Do not restart the start clip on every frame of a held button.
+            if (changed && hand != BlockingHand.None)
+                playerAnimatorHandler.PlayTargetAnimation(right ? "Block_Shield_Right_Start" : "Block_Shield_Left_Start", false, true);
         }
         #endregion
 

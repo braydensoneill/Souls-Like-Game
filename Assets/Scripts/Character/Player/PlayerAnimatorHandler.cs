@@ -14,6 +14,10 @@ namespace BON
 
         private int vertical;
         private int horizontal;
+        private PlayerAttacker playerAttacker;
+
+        [Header("Locomotion Blending")]
+        [Min(0)] [SerializeField] private float _locomotionDampTime = 0.08f;
 
         [Header("Airborne Pose")]
         [Tooltip("Normalized time in the Jump clip shown while rising fast")]
@@ -43,8 +47,12 @@ namespace BON
             playerManager = GetComponentInParent<PlayerManager>();
             playerStats = GetComponentInParent<PlayerStats>();
             animator = GetComponent<Animator>();
+            // OnAnimatorMove owns displacement. Do not toggle applyRootMotion per action:
+            // changing it reinitializes the Animator and can disrupt blends.
+            animator.applyRootMotion = true;
             inputManager = GetComponentInParent<InputManager>();
             playerLocomotion = GetComponentInParent<PlayerLocomotion>();
+            playerAttacker = GetComponent<PlayerAttacker>();
             ragdollController = GetComponentInParent<RagdollController>();
 
             vertical = Animator.StringToHash("Vertical");
@@ -109,52 +117,33 @@ namespace BON
 
         public void UpdateAnimatorValues(float verticalMovement, float horizontalMovement, bool isSprinting)
         {
-            #region Vertical
-            float _v = 0;
+            // Direction and gait magnitude are prepared together by locomotion. Rounding
+            // axes independently destroys diagonal angles and mixes walk/run at full input.
+            animator.SetFloat(vertical, isSprinting ? 2f : verticalMovement, _locomotionDampTime, Time.deltaTime);
+            animator.SetFloat(horizontal, isSprinting ? 0f : horizontalMovement, _locomotionDampTime, Time.deltaTime);
+        }
 
-            if(verticalMovement > 0 && verticalMovement < 0.55f)
-                _v = 0.5f;
+        public override void PlayTargetAnimation(string targetAnim, bool isInteracting, bool canRotate = false,
+            float transitionDuration = 0.2f, float normalizedTimeOffset = float.NegativeInfinity)
+        {
+            // Cancel attack ownership immediately, not after the outgoing state finishes blending.
+            if (playerAttacker != null)
+                playerAttacker.EndAttack();
 
-            else if (verticalMovement > 0.55f)
-                _v = 1;
-
-            else if (verticalMovement < 0 && verticalMovement > -0.55f)
-                _v = -0.5f;
-
-            else if (verticalMovement < -0.55f)
-                _v = -1;
-
+            animator.SetBool("canRotate", canRotate);
+            animator.SetBool("isInteracting", isInteracting);
+            // Committed actions cannot keep a guard active beneath them.
+            if (isInteracting && playerAttacker != null)
+                playerAttacker.SetBlockingHand(BlockingHand.None);
+            int layer = animator.GetLayerIndex("Override");
+            int hash = Animator.StringToHash("Override." + targetAnim);
+            if (layer >= 0 && animator.HasState(layer, hash))
+                animator.CrossFadeInFixedTime(hash, transitionDuration, layer, 0f);
             else
-                _v = 0;
-            #endregion
-
-            #region Horizontal
-            float _h = 0;
-
-            if (horizontalMovement > 0 && horizontalMovement < 0.55f)
-                _h = 0.5f;
-
-            else if (horizontalMovement > 0.55f)
-                _h = 1;
-
-            else if (horizontalMovement < 0 && horizontalMovement > -0.55f)
-                _h = -0.5f;
-
-            else if (horizontalMovement < -0.55f)
-                _h = -1;
-
-            else
-                _h = 0;
-            #endregion
-
-            if(isSprinting)
-            {
-                _v = 2;
-                _h = horizontalMovement;
-            }
-
-            animator.SetFloat(vertical, _v, 0.1f, Time.deltaTime);
-            animator.SetFloat(horizontal, _h, 0.1f, Time.deltaTime);
+                animator.CrossFade(targetAnim, transitionDuration, -1, normalizedTimeOffset);
+            if (playerManager != null)
+                playerManager.isInteracting = isInteracting;
+            this.canRotate = canRotate;
         }
 
         // The foot currently lower in the run cycle is the one on the ground, so it's the natural takeoff foot
@@ -195,13 +184,34 @@ namespace BON
             animator.SetBool(_isLandingSoonHash, landingSoon);
         }
 
-        public void EnableCombo()
+        public bool OwnsOverrideEvent(AnimationEvent evt)
         {
+            int layer = animator.GetLayerIndex("Override");
+            if (layer < 0 || playerStats.isDead || !animator.GetBool("isInteracting")) return false;
+            AnimatorStateInfo state = animator.IsInTransition(layer)
+                ? animator.GetNextAnimatorStateInfo(layer) : animator.GetCurrentAnimatorStateInfo(layer);
+            return state.fullPathHash == evt.animatorStateInfo.fullPathHash;
+        }
+
+        public override void CanRotate(AnimationEvent evt)
+        {
+            if (OwnsOverrideEvent(evt)) base.CanRotate(evt);
+        }
+
+        public override void StopRotation(AnimationEvent evt)
+        {
+            if (OwnsOverrideEvent(evt)) base.StopRotation(evt);
+        }
+
+        public void EnableCombo(AnimationEvent evt)
+        {
+            if (!playerAttacker.OwnsAttackEvent(evt)) return;
             animator.SetBool("canDoCombo", true);
         }
 
-        public void DisableCombo()
+        public void DisableCombo(AnimationEvent evt)
         {
+            if (!playerAttacker.OwnsAttackEvent(evt)) return;
             animator.SetBool("canDoCombo", false);
         }
 
@@ -245,7 +255,7 @@ namespace BON
 
         private void OnAnimatorMove()
         {
-            if (playerManager.isInteracting == false)
+            if (playerManager == null || playerStats.isDead || !animator.GetBool("isInteracting"))
                 return;
 
             // While airborne, physics (gravity + HandleFalling) owns the rigidbody
@@ -253,6 +263,8 @@ namespace BON
                 return;
 
             float _delta = Time.deltaTime;
+            if (_delta <= 0)
+                return;
 
             playerLocomotion.rigidbody.linearDamping = 0;
 

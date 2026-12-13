@@ -7,26 +7,12 @@ namespace BON
 {
     public class Crosshair : MonoBehaviour
     {
-        private CameraManager cameraManager;
         public Image icon;
 
-        private void Awake()
+        private void Start()
         {
-            cameraManager = FindObjectOfType<CameraManager>();
-        }
-
-        private void Update()
-        {
-            SetCrosshairVisibility();
-        }
-
-        public void SetCrosshairVisibility()
-        {
-            if (cameraManager.currentLockOnTarget == null)
-                icon.gameObject.SetActive(true);
-
-            else
-                icon.gameObject.SetActive(false);
+            // Always shown - attacks and spells turn the player toward it
+            icon.gameObject.SetActive(true);
         }
     }
 }
