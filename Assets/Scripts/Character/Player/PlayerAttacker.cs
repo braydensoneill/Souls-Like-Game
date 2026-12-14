@@ -577,6 +577,26 @@ namespace BON
         #endregion
 
         #region Defence Actions
+        public bool TryParryFromGuard()
+        {
+            if (playerStats.isDead || playerManager.isAirborne || playerStats.stamina_Current <= 0f ||
+                !playerManager.isBlocking || _animator.GetBool("isInteracting")) return false;
+
+            // Use the equipped hand, not the item's historical main/off-hand label.
+            // Both-hand guards use the main hand; a sole off-hand guard uses the left.
+            bool left = playerManager.isBlockingLeftHand && !playerManager.isBlockingRightHand && !playerManager.isBlockingTwoHand;
+            string state = left ? "Parry_Parry_Left" : "Parry_Parry_Right";
+            if (_overrideLayerIndex < 0 || !_animator.HasState(_overrideLayerIndex, Animator.StringToHash("Override." + state)))
+                return false;
+
+            ClearBufferedAttack();
+            playerWeaponSlotManager.CloseAllDamageColliders();
+            playerLocomotion.EnterStrafeMode();
+            playerLocomotion.StopForAttack();
+            playerAnimatorHandler.PlayTargetAnimation(state, true, false, 0.08f);
+            return true;
+        }
+
         public void SetBlockingHand(BlockingHand hand)
         {
             if (playerStats.isDead || playerManager.isAirborne || _animator.GetBool("isInteracting"))

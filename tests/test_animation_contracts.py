@@ -364,6 +364,44 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn('animator.GetLayerIndex("Two-Handed Locomotion")', slots)
         self.assertIn("twoHanded && HasVisibleModel(right) && !relaxed ? 1f : 0f", slots)
 
+    def test_shield_sheaths_fill_upper_first_with_main_hand_priority(self):
+        source = (ASSETS / "Scripts/Character/Player/PlayerWeaponSlotManager.cs").read_text()
+        choose = source.split('private WeaponHolderSlot GetSheathSlot(')[1].split('private static void ClearSheathCopy')[0]
+        self.assertIn('HasVisibleModel(playerInventory.rightWeapon) && playerInventory.rightWeapon.isShield', choose)
+        self.assertIn('return isLeft && mainHandHasShield ? sheathShield02 : sheathShield01;', choose)
+        self.assertNotIn('return isLeft ? sheathShield01 : sheathShield02;', choose)
+        self.assertIn('return isLeft ? sheathBow01 : sheathBow02;', choose)
+        self.assertIn('return isLeft ? sheathHeavy01 : sheathHeavy02;', choose)
+        reset = source.split('private void ResetPresentation(bool sheathed)')[1].split('private void TickArm')[0]
+        first_place = reset.index('ApplyAttachment(false);')
+        self.assertLess(reset.index('ClearSheathCopy(ref _rightSheathSlot);'), first_place)
+        self.assertLess(reset.index('ClearSheathCopy(ref _leftSheathSlot);'), first_place)
+        self.assertLess(first_place, reset.index('ApplyAttachment(true);'))
+        load = source.split('public void LoadWeaponOnSlot(')[1].split('#region Sheathing')[0]
+        self.assertIn('ResetPresentation(_isSheathed);', load)
+
+    def test_shield_alignment_is_specific_to_left_hand_items(self):
+        slot = (ASSETS / "Scripts/Items/WeaponHolderSlot.cs").read_text()
+        self.assertIn('isLeftHandSlot ? weaponItem.leftHandPositionOffset : Vector3.zero', slot)
+        self.assertIn('isLeftHandSlot ? Quaternion.Euler(weaponItem.leftHandRotationOffset) : Quaternion.identity', slot)
+        values = []
+        for folder in ("Wooden_Shield", "Wooden_Shield 1"):
+            shield = (ASSETS / f"Data/Items/Weapons/Melee/{folder}/Item_Weapon_Wooden_Shield.asset").read_text()
+            position = re.search(r"leftHandPositionOffset: (.*)", shield)[1]
+            rotation = re.search(r"leftHandRotationOffset: (.*)", shield)[1]
+            self.assertNotEqual(rotation, "{x: 0, y: 0, z: 0}")
+            values.append((position, rotation))
+        self.assertEqual(values[0], values[1], "Shield variants must align by equipped hand, not the item label.")
+        layers = self.blocks["9100000"].split("  m_AnimatorLayers:")[1].split("  - serializedVersion: 5")[1:]
+        for side in ("Left", "Right"):
+            layer = next(l for l in layers if f"m_Name: Guard {side}\n" in l)
+            machine = self.blocks[re.search(r"m_StateMachine: \{fileID: (-?\d+)\}", layer)[1]]
+            states = [self.blocks[s] for s in re.findall(r"m_State: \{fileID: (-?\d+)\}", machine)]
+            state = next(s for s in states if "m_Name: Shield\n" in s)
+            self.assertIn("m_Mirror: 0", state)  # These clips are already handed; do not mirror twice.
+            guid = re.search(r"m_Motion: \{fileID: 7400000, guid: (\w+)", state)[1]
+            self.assertEqual(self.meta[guid].name, f"Block_Shield_{side}.anim.meta")
+
     def test_ready_arms_use_weapon_idles_not_guard_loops(self):
         states = re.findall(r"m_State: \{fileID: (-?\d+)\}", self.blocks["8100000000000400"])
         self.assertEqual(len(states), 2)
@@ -596,6 +634,54 @@ class AnimationContracts(unittest.TestCase):
 
         for name in ("Right Arm Down-Up", "Right Arm Front-Back", "Spine Front-Back"):
             self.assertEqual(track(clip, name), track(source, name), "Preview must use light-attack motion, not a renamed heavy clip.")
+
+    def test_new_block_press_cancels_charge_before_attack_release(self):
+        source = (ASSETS / "Scripts/Input/InputManager.cs").read_text()
+        weapon = source.split('private void HandleWeaponInput(float _delta)')[1].split('private void HandleQuickSlotInput')[0]
+        self.assertIn('bool blockPressed = input_LB && !_blockInputHeld;', weapon)
+        self.assertIn('_blockInputHeld = input_LB;', weapon)
+        cancel = weapon.split('if (blockPressed && block != BlockingHand.None)')[1].split('if (!input_RB)')[0]
+        self.assertIn('ResetAttackInput(input_RB);', cancel)
+        self.assertIn('playerAttacker.ClearBufferedAttack();', cancel)
+        self.assertLess(weapon.index('if (blockPressed'), weapon.index('bool attackReleased'))
+        self.assertIn('bool attackHeld = input_RB && !_discardAttackUntilRelease;', weapon)
+        reset = source.split('private void ResetAttackInput')[1].split('private void HandleWeaponInput')[0]
+        self.assertIn('_attackInputHeld = false;', reset)
+        self.assertIn('ClearAttackCharge();', reset)
+        disable = source.split('private void OnDisable()')[1].split('public void TickInput')[0]
+        self.assertIn('_blockInputHeld = false;', disable)
+
+    def test_guarded_attack_press_is_a_consumed_parry_exception(self):
+        source = (ASSETS / "Scripts/Input/InputManager.cs").read_text()
+        weapon = source.split('private void HandleWeaponInput(float _delta)')[1].split('private void HandleQuickSlotInput')[0]
+        self.assertIn('attackHeld && !_attackInputHeld && !blockPressed && block != BlockingHand.None', weapon)
+        self.assertIn('if (parryRequested) playerAttacker.SetBlockingHand(block);', weapon)
+        parry = weapon.split('if (parryRequested)\n')[1].split('if (block != BlockingHand.None &&')[0]
+        for statement in ('ResetAttackInput(true);', 'playerAttacker.ClearBufferedAttack();',
+                          'input_CriticalAttack = false;', 'playerAttacker.TryParryFromGuard();', 'return;'):
+            self.assertIn(statement, parry)
+        self.assertLess(weapon.index('if (input_Jump && block != BlockingHand.None)'), weapon.index('playerAttacker.TryParryFromGuard();'))
+        self.assertLess(weapon.index('playerAttacker.TryParryFromGuard();'), weapon.index('playerAttacker.HandleBufferedAttack();'))
+        attacker = (ASSETS / "Scripts/Character/Player/PlayerAttacker.cs").read_text()
+        action = attacker.split('public bool TryParryFromGuard()')[1].split('public void SetBlockingHand')[0]
+        for gate in ('playerStats.isDead', 'playerManager.isAirborne', 'playerStats.stamina_Current <= 0f',
+                     '!playerManager.isBlocking', '_animator.GetBool("isInteracting")'):
+            self.assertIn(gate, action)
+        self.assertIn('playerManager.isBlockingLeftHand && !playerManager.isBlockingRightHand && !playerManager.isBlockingTwoHand', action)
+        self.assertIn('left ? "Parry_Parry_Left" : "Parry_Parry_Right"', action)
+        self.assertIn('_animator.HasState', action)
+
+    def test_parry_windows_close_on_interruption_and_ignore_old_events(self):
+        handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
+        play = handler.split('public override void PlayTargetAnimation(')[1].split('public bool IsRightFootPlanted')[0]
+        self.assertIn('playerManager.isParrying = false;', play)
+        disable = handler.split('private void OnDisable()')[1].split('private void LateUpdate()')[0]
+        self.assertIn('playerManager.isParrying = false;', disable)
+        events = handler.split('public void EnableIsParrying(AnimationEvent evt)')[1].split('public void EnableIsInvulnerable()')[0]
+        self.assertIn('if (!playerManager.isAirborne && OwnsOverrideEvent(evt))', events)
+        self.assertIn('if (OwnsOverrideEvent(evt)) playerManager.isParrying = false;', events)
+        manager = (ASSETS / "Scripts/Character/Player/PlayerManager.cs").read_text()
+        self.assertIn('playerAnimatorHandler.UpdateParryState();', manager)
 
     def test_charge_feedback_does_not_change_attack_input_or_outlive_actions(self):
         source = (ASSETS / "Scripts/Input/InputManager.cs").read_text()

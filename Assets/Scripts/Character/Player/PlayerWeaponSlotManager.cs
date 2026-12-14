@@ -23,7 +23,9 @@ namespace BON
         public WeaponHolderSlot sheathLightRight02;
         public WeaponHolderSlot sheathLightLeft01;
         public WeaponHolderSlot sheathLightLeft02;
+        [Tooltip("Upper shield slot: any single shield, or the main-hand shield when both hands have shields")]
         public WeaponHolderSlot sheathShield01;
+        [Tooltip("Lower shield slot: the off-hand shield only when a main-hand shield is also equipped")]
         public WeaponHolderSlot sheathShield02;
         public WeaponHolderSlot sheathBow01;
         public WeaponHolderSlot sheathBow02;
@@ -258,6 +260,11 @@ namespace BON
             StopEquipmentLayer(_leftArm);
             _rightArm.Transition.Reset(sheathed);
             _leftArm.Transition.Reset(sheathed);
+            // Shield slots are shared by priority, not fixed to a hand. Release BOTH
+            // old owners before placing either new one: otherwise a relocated off-hand
+            // shield can clear the main-hand shield just installed in its former slot.
+            ClearSheathCopy(ref _rightSheathSlot);
+            ClearSheathCopy(ref _leftSheathSlot);
             ApplyAttachment(false);
             ApplyAttachment(true);
             UpdateArmIdle(false);
@@ -420,14 +427,18 @@ namespace BON
             return weapon != null && !weapon.isUnarmed && weapon != playerInventory.unarmedWeapon && weapon.modelPrefab != null;
         }
 
-        // Matches the existing body slots: "01" slots are the left-hand side, "02" the right
+        // Shields fill upper then lower, with main-hand priority. Other equipment
+        // retains its existing hand-specific body slots.
         private WeaponHolderSlot GetSheathSlot(WeaponItem weapon, bool isLeft)
         {
             if (weapon.isBow)
                 return isLeft ? sheathBow01 : sheathBow02;
 
             if (weapon.isShield)
-                return isLeft ? sheathShield01 : sheathShield02;
+            {
+                bool mainHandHasShield = HasVisibleModel(playerInventory.rightWeapon) && playerInventory.rightWeapon.isShield;
+                return isLeft && mainHandHasShield ? sheathShield02 : sheathShield01;
+            }
 
             if (weapon.isHeavy || weapon.isTwoHand)
                 return isLeft ? sheathHeavy01 : sheathHeavy02;

@@ -65,8 +65,8 @@ namespace BON
                     _model.transform.parent = transform;
                 }
 
-                _model.transform.localPosition = Vector3.zero;
-                _model.transform.localRotation = Quaternion.identity;
+                _model.transform.localPosition = isLeftHandSlot ? weaponItem.leftHandPositionOffset : Vector3.zero;
+                _model.transform.localRotation = isLeftHandSlot ? Quaternion.Euler(weaponItem.leftHandRotationOffset) : Quaternion.identity;
                 _model.transform.localScale = Vector3.one;
             }
 

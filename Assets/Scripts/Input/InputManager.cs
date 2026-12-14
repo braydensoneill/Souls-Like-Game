@@ -22,6 +22,7 @@ namespace BON
         private bool _leftTriggerHeld;
         private bool _criticalAttackHeld;
         private bool _attackInputHeld;
+        private bool _blockInputHeld;
         private bool _discardAttackUntilRelease;
         private WeaponItem _attackInputWeapon;
         private AttackHand _attackInputHand;
@@ -146,6 +147,7 @@ namespace BON
             horizontal = vertical = moveAmount = 0;
             input_RB = input_LB = input_B = false;
             _rightTriggerHeld = _leftTriggerHeld = _criticalAttackHeld = false;
+            _blockInputHeld = false;
             input_RT = input_LT = input_CriticalAttack = false;
             timer_RB_Input = timer_LB_Input = timer_Roll_Input = 0;
             ResetAttackInput(false);
@@ -220,6 +222,8 @@ namespace BON
 
         private void HandleWeaponInput(float _delta)
         {
+            bool blockPressed = input_LB && !_blockInputHeld;
+            _blockInputHeld = input_LB;
             if (playerStats.isDead || uiManager.leftPanel.activeSelf || uiManager.selectWindow.activeSelf)
             {
                 ResetAttackInput(input_RB);
@@ -247,11 +251,22 @@ namespace BON
                 ResetAttackInput(input_RB);
                 playerAttacker.ClearBufferedAttack();
             }
+            BlockingHand block = CombatInputRules.ResolveBlock(rightKind, leftKind, input_LB);
+            if (blockPressed && block != BlockingHand.None)
+            {
+                // A new guard press wins over charge/release in the same frame.
+                // Require attack to be released before it can charge again, even
+                // if guard is released first. Already committed swings stay locked.
+                ResetAttackInput(input_RB);
+                playerAttacker.ClearBufferedAttack();
+            }
             if (!input_RB) _discardAttackUntilRelease = false;
             bool attackHeld = input_RB && !_discardAttackUntilRelease;
             bool attackReleased = _attackInputHeld && !input_RB;
-            BlockingHand block = CombatInputRules.ResolveBlock(rightKind, leftKind, input_LB);
-            playerAttacker.SetBlockingHand(attackHeld || attackReleased ? BlockingHand.None : block);
+            bool parryRequested = attackHeld && !_attackInputHeld && !blockPressed && block != BlockingHand.None;
+            // Keep the guarding hand selected until the parry has claimed it.
+            if (parryRequested) playerAttacker.SetBlockingHand(block);
+            else playerAttacker.SetBlockingHand(attackHeld || attackReleased ? BlockingHand.None : block);
 
             // Guard intent also permits buffered dodges while an action temporarily
             // lowers the guard. In the air this only queues the existing landing roll.
@@ -263,6 +278,17 @@ namespace BON
                 playerLocomotion.ClearBufferedJump();
                 ResetAttackInput(input_RB);
                 playerAttacker.ClearBufferedAttack();
+                return;
+            }
+
+            if (parryRequested)
+            {
+                // Attack-on-guard is a one-shot parry, not a charge or an attack
+                // queued for release. Busy/airborne attempts are consumed too.
+                ResetAttackInput(true);
+                playerAttacker.ClearBufferedAttack();
+                input_CriticalAttack = false;
+                playerAttacker.TryParryFromGuard();
                 return;
             }
 

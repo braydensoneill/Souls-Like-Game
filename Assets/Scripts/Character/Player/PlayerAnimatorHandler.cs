@@ -152,6 +152,7 @@ namespace BON
 
         private void OnDisable()
         {
+            if (playerManager != null) playerManager.isParrying = false;
             _standingJump = _standingLanding = false;
             if (animator != null) SetJumpArmWeight(0f);
             ClearAttackCharge();
@@ -309,6 +310,7 @@ namespace BON
         public override void PlayTargetAnimation(string targetAnim, bool isInteracting, bool canRotate = false,
             float transitionDuration = 0.2f, float normalizedTimeOffset = float.NegativeInfinity)
         {
+            if (playerManager != null) playerManager.isParrying = false;
             if (targetAnim != "Roll" && playerLocomotion != null) playerLocomotion.EndRollMotion();
             if (isInteracting) ClearGuardPresentation();
             if (targetAnim != "Land" && playerLocomotion != null)
@@ -521,14 +523,29 @@ namespace BON
             animator.SetBool("canDoCombo", false);
         }
 
-        public void EnableIsParrying()
+        public void UpdateParryState()
         {
-            playerManager.isParrying = true;
+            if (!playerManager.isParrying) return;
+            int layer = animator.GetLayerIndex("Override");
+            if (playerStats.isDead || playerManager.isAirborne || !animator.enabled || layer < 0 || !animator.GetBool("isInteracting"))
+            {
+                playerManager.isParrying = false;
+                return;
+            }
+            AnimatorStateInfo state = animator.IsInTransition(layer)
+                ? animator.GetNextAnimatorStateInfo(layer) : animator.GetCurrentAnimatorStateInfo(layer);
+            if (!state.IsName("Override.Parry_Parry_Left") && !state.IsName("Override.Parry_Parry_Right"))
+                playerManager.isParrying = false;
         }
 
-        public void DisableIsParrying()
+        public void EnableIsParrying(AnimationEvent evt)
         {
-            playerManager.isParrying = false;
+            if (!playerManager.isAirborne && OwnsOverrideEvent(evt)) playerManager.isParrying = true;
+        }
+
+        public void DisableIsParrying(AnimationEvent evt)
+        {
+            if (OwnsOverrideEvent(evt)) playerManager.isParrying = false;
         }
 
         public void EnableIsInvulnerable()

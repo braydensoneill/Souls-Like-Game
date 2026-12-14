@@ -66,6 +66,7 @@ namespace BON
         void Update()
         {
             float delta = Time.deltaTime;
+            playerAnimatorHandler.UpdateParryState();
             playerAttacker.TickAttackState();
 
             isInteracting = animator.GetBool("isInteracting");

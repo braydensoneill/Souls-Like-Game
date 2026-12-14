@@ -18,6 +18,11 @@ namespace BON
         public bool isTwoHand;
         public float heavyAttackHoldTime;
 
+        [Header("Left-Hand Model Alignment")]
+        [Tooltip("Optional correction relative to the left-hand slot only; does not affect right-hand or sheathed models")]
+        public Vector3 leftHandPositionOffset;
+        public Vector3 leftHandRotationOffset;
+
         [Header("Damage")]
         public int baseDamage;
         public int criticalDamageMultiplier;
