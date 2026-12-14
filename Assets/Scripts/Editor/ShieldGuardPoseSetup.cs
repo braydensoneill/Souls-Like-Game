@@ -15,7 +15,7 @@ namespace BON.Editor
     {
         private const string ControllerPath = "Assets/Data/Animations/Controllers and Masks/Controllerss/Humanoid.controller";
         private const string ShieldFolder = "Assets/Data/Animations/Humanoid/Attacks/Shield/";
-        private const string ShieldItemPath = "Assets/Data/Items/Weapons/Melee/Wooden_Shield/Item_Weapon_Wooden_Shield.asset";
+        private const string ShieldItemPath = "Assets/Data/Items/Weapons/Melee/Wooden_Shield/Item_Weapon_Melee_Wooden_Shield.asset";
         private const string IdleGuid = "55f2fab3c865d68459b414446100f823";
 
         // Character space (metres, +Z forward), matching PlayerAnimatorHandler's runtime

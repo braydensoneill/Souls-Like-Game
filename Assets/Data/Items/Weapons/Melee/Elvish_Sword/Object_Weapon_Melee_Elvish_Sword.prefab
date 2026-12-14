@@ -1,0 +1,174 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &83997996056886896
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6554273287940543281}
+  m_Layer: 0
+  m_Name: Object_Weapon_Melee_Elvish_Sword
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6554273287940543281
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 83997996056886896}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 782034639117933741}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &189957306685374515
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 782034639117933741}
+  m_Layer: 0
+  m_Name: WeaponPivot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &782034639117933741
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 189957306685374515}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.63314587, y: 0.13314623, z: -0.13363044, w: 0.7506939}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 6641937223122968020}
+  m_Father: {fileID: 6554273287940543281}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &1077956183694094682
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 782034639117933741}
+    m_Modifications:
+    - target: {fileID: 3150556419306181083, guid: d856129892d17da4c81ccb057f211a84, type: 3}
+      propertyPath: m_Name
+      value: Art_Weapon_Melee_Elvish_Sword
+      objectReference: {fileID: 0}
+    - target: {fileID: 5969888297348361358, guid: d856129892d17da4c81ccb057f211a84, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5969888297348361358, guid: d856129892d17da4c81ccb057f211a84, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5969888297348361358, guid: d856129892d17da4c81ccb057f211a84, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5969888297348361358, guid: d856129892d17da4c81ccb057f211a84, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5969888297348361358, guid: d856129892d17da4c81ccb057f211a84, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5969888297348361358, guid: d856129892d17da4c81ccb057f211a84, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5969888297348361358, guid: d856129892d17da4c81ccb057f211a84, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5969888297348361358, guid: d856129892d17da4c81ccb057f211a84, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5969888297348361358, guid: d856129892d17da4c81ccb057f211a84, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5969888297348361358, guid: d856129892d17da4c81ccb057f211a84, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3150556419306181083, guid: d856129892d17da4c81ccb057f211a84, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8743134604608652523}
+    - targetCorrespondingSourceObject: {fileID: 3150556419306181083, guid: d856129892d17da4c81ccb057f211a84, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2595324062129627176}
+  m_SourcePrefab: {fileID: 100100000, guid: d856129892d17da4c81ccb057f211a84, type: 3}
+--- !u!1 &2687713494691209345 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3150556419306181083, guid: d856129892d17da4c81ccb057f211a84, type: 3}
+  m_PrefabInstance: {fileID: 1077956183694094682}
+  m_PrefabAsset: {fileID: 0}
+--- !u!65 &8743134604608652523
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2687713494691209345}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.20352383, y: 1.1450585, z: 0.06}
+  m_Center: {x: 0, y: 0.38897076, z: 0}
+--- !u!114 &2595324062129627176
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2687713494691209345}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9d84b0e7ca10d854a995479d17737d85, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BON.DamageCollider
+  characterManager: {fileID: 0}
+  CurrentWeaponDamage: 35
+--- !u!4 &6641937223122968020 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 5969888297348361358, guid: d856129892d17da4c81ccb057f211a84, type: 3}
+  m_PrefabInstance: {fileID: 1077956183694094682}
+  m_PrefabAsset: {fileID: 0}

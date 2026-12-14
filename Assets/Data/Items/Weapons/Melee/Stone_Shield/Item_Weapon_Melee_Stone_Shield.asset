@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8078587a14d25bb4d93487c30db107cd, type: 3}
+  m_Name: Item_Weapon_Melee_Stone_Shield
+  m_EditorClassIdentifier: Assembly-CSharp::BON.WeaponItem
+  itemIcon: {fileID: 21300000, guid: e434e7e0d1e416948aa00cd9ba6ce7e5, type: 3}
+  itemName: Stone Shield
+  modelPrefab: {fileID: 8435033128964999320, guid: f7c4eac09184d0841a27ac4f257655a4, type: 3}
+  isUnarmed: 0
+  isHeavy: 0
+  isLight: 0
+  isBow: 0
+  isShield: 1
+  isOffHand: 0
+  isTwoHand: 0
+  heavyAttackHoldTime: 0.75
+  leftHandPositionOffset: {x: -0.00585, y: -0.00837, z: -0.02493}
+  leftHandRotationOffset: {x: -2.2601, y: 12.54431, z: -27.4637}
+  baseDamage: 8
+  criticalDamageMultiplier: 2
+  Idle_Arm_Right_01: Right_Arm_Idle_01
+  Idle_Arm_Left_01: Left_Arm_Idle_01
+  Idle_TH: TH_Idle_01
+  OH_Sword_Light_Attack_Right_01: OH_Sword_Light_Attack_Right_01
+  OH_Sword_Light_Attack_Right_02: OH_Sword_Light_Attack_Right_02
+  OH_Sword_Light_Attack_Left_01: OH_Sword_Light_Attack_Left_01
+  OH_Sword_Light_Attack_Left_02: OH_Sword_Light_Attack_Left_02
+  OH_Heavy_Attack_01: OH_Heavy_Attack_01
+  TH_Sword_Light_Attack_01: TH_Sword_Light_Attack_01
+  TH_Sword_Light_Attack_02: TH_Sword_Light_Attack_02
+  weapon_art: Parry_Parry_Right
+  isSpellCaster: 0
+  isFaithCaster: 0
+  isPyroCaster: 0
+  isMeleeWeapon: 1

@@ -1,0 +1,174 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &4001627957348666985
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1081476871803477251}
+  m_Layer: 0
+  m_Name: Object_Weapon_Melee_Wooden_Axe
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1081476871803477251
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4001627957348666985}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 7918249659840762662}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &6540573253379091663
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7918249659840762662}
+  m_Layer: 0
+  m_Name: WeaponPivot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7918249659840762662
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6540573253379091663}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.63314587, y: 0.13314623, z: -0.13363044, w: 0.7506939}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 6045505520916809619}
+  m_Father: {fileID: 1081476871803477251}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &4329368404986309010
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 7918249659840762662}
+    m_Modifications:
+    - target: {fileID: 8066213692987600385, guid: c38422bf5c7baa34b92ad5a2bffe64af, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8066213692987600385, guid: c38422bf5c7baa34b92ad5a2bffe64af, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8066213692987600385, guid: c38422bf5c7baa34b92ad5a2bffe64af, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8066213692987600385, guid: c38422bf5c7baa34b92ad5a2bffe64af, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 8066213692987600385, guid: c38422bf5c7baa34b92ad5a2bffe64af, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8066213692987600385, guid: c38422bf5c7baa34b92ad5a2bffe64af, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8066213692987600385, guid: c38422bf5c7baa34b92ad5a2bffe64af, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8066213692987600385, guid: c38422bf5c7baa34b92ad5a2bffe64af, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8066213692987600385, guid: c38422bf5c7baa34b92ad5a2bffe64af, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8066213692987600385, guid: c38422bf5c7baa34b92ad5a2bffe64af, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8677093579349078422, guid: c38422bf5c7baa34b92ad5a2bffe64af, type: 3}
+      propertyPath: m_Name
+      value: Art_Weapon_Melee_Wooden_Axe
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8677093579349078422, guid: c38422bf5c7baa34b92ad5a2bffe64af, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2782376152222228540}
+    - targetCorrespondingSourceObject: {fileID: 8677093579349078422, guid: c38422bf5c7baa34b92ad5a2bffe64af, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8214689705850872266}
+  m_SourcePrefab: {fileID: 100100000, guid: c38422bf5c7baa34b92ad5a2bffe64af, type: 3}
+--- !u!1 &4935447126905624580 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8677093579349078422, guid: c38422bf5c7baa34b92ad5a2bffe64af, type: 3}
+  m_PrefabInstance: {fileID: 4329368404986309010}
+  m_PrefabAsset: {fileID: 0}
+--- !u!65 &2782376152222228540
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4935447126905624580}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.175, y: 0.8, z: 0.06}
+  m_Center: {x: 0.052500002, y: 0.20000002, z: 0}
+--- !u!114 &8214689705850872266
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4935447126905624580}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9d84b0e7ca10d854a995479d17737d85, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BON.DamageCollider
+  characterManager: {fileID: 0}
+  CurrentWeaponDamage: 15
+--- !u!4 &6045505520916809619 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 8066213692987600385, guid: c38422bf5c7baa34b92ad5a2bffe64af, type: 3}
+  m_PrefabInstance: {fileID: 4329368404986309010}
+  m_PrefabAsset: {fileID: 0}

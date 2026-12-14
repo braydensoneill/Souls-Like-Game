@@ -56,7 +56,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5567937326463158391}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.6473567, y: 0.13057214, z: -0.136147, w: 0.7384743}
+  m_LocalRotation: {x: 0.63314587, y: 0.13314623, z: -0.13363044, w: 0.7506939}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -72,78 +72,63 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4704430133034410939}
     m_Modifications:
-    - target: {fileID: 924381003339382869, guid: ddb25d74ae31d5640aaf895de4211cfc,
-        type: 3}
+    - target: {fileID: 924381003339382869, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
       propertyPath: m_Name
       value: Lightsaber Green
       objectReference: {fileID: 0}
-    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc,
-        type: 3}
+    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
       propertyPath: m_RootOrder
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc,
-        type: 3}
+    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.6
       objectReference: {fileID: 0}
-    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc,
-        type: 3}
+    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
       propertyPath: m_LocalScale.y
       value: 0.6
       objectReference: {fileID: 0}
-    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc,
-        type: 3}
+    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
       propertyPath: m_LocalScale.z
       value: 0.6
       objectReference: {fileID: 0}
-    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc,
-        type: 3}
+    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc,
-        type: 3}
+    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
       propertyPath: m_LocalPosition.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc,
-        type: 3}
+    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
       propertyPath: m_LocalPosition.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc,
-        type: 3}
+    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
       propertyPath: m_LocalRotation.w
       value: 1
       objectReference: {fileID: 0}
-    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc,
-        type: 3}
+    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
       propertyPath: m_LocalRotation.x
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc,
-        type: 3}
+    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
       propertyPath: m_LocalRotation.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc,
-        type: 3}
+    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
       propertyPath: m_LocalRotation.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc,
-        type: 3}
+    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc,
-        type: 3}
+    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
       propertyPath: m_LocalEulerAnglesHint.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc,
-        type: 3}
+    - target: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
@@ -151,19 +136,16 @@ PrefabInstance:
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 924381003339382869, guid: ddb25d74ae31d5640aaf895de4211cfc,
-        type: 3}
+    - targetCorrespondingSourceObject: {fileID: 924381003339382869, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
       insertIndex: -1
       addedObject: {fileID: 9142207824503828998}
-    - targetCorrespondingSourceObject: {fileID: 924381003339382869, guid: ddb25d74ae31d5640aaf895de4211cfc,
-        type: 3}
+    - targetCorrespondingSourceObject: {fileID: 924381003339382869, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1223341908943995124}
   m_SourcePrefab: {fileID: 100100000, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
 --- !u!1 &1070715795992402409 stripped
 GameObject:
-  m_CorrespondingSourceObject: {fileID: 924381003339382869, guid: ddb25d74ae31d5640aaf895de4211cfc,
-    type: 3}
+  m_CorrespondingSourceObject: {fileID: 924381003339382869, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
   m_PrefabInstance: {fileID: 148616348408158652}
   m_PrefabAsset: {fileID: 0}
 --- !u!65 &9142207824503828998
@@ -203,7 +185,6 @@ MonoBehaviour:
   CurrentWeaponDamage: 25
 --- !u!4 &5007307584486600458 stripped
 Transform:
-  m_CorrespondingSourceObject: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc,
-    type: 3}
+  m_CorrespondingSourceObject: {fileID: 5148312013421573814, guid: ddb25d74ae31d5640aaf895de4211cfc, type: 3}
   m_PrefabInstance: {fileID: 148616348408158652}
   m_PrefabAsset: {fileID: 0}

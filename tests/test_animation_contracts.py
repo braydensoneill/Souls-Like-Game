@@ -672,13 +672,15 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn('isLeftHandSlot ? weaponItem.leftHandPositionOffset : Vector3.zero', slot)
         self.assertIn('isLeftHandSlot ? Quaternion.Euler(weaponItem.leftHandRotationOffset) : Quaternion.identity', slot)
         values = []
-        for folder in ("Wooden_Shield", "Wooden_Shield 1"):
-            shield = (ASSETS / f"Data/Items/Weapons/Melee/{folder}/Item_Weapon_Wooden_Shield.asset").read_text()
+        shields = sorted((ASSETS / "Data/Items/Weapons/Melee").glob("*_Shield/Item_Weapon_Melee_*_Shield.asset"))
+        self.assertEqual(len(shields), 6, "One shield per tier (Wooden..Elvish).")
+        for path in shields:
+            shield = path.read_text()
             position = re.search(r"leftHandPositionOffset: (.*)", shield)[1]
             rotation = re.search(r"leftHandRotationOffset: (.*)", shield)[1]
             self.assertNotEqual(rotation, "{x: 0, y: 0, z: 0}")
             values.append((position, rotation))
-        self.assertEqual(values[0], values[1], "Shield variants must align by equipped hand, not the item label.")
+        self.assertEqual(len(set(values)), 1, "Shields must share one left-hand alignment (same grip/face layout).")
         layers = self.blocks["9100000"].split("  m_AnimatorLayers:")[1].split("  - serializedVersion: 5")[1:]
         for side in ("Left", "Right"):
             layer = next(l for l in layers if f"m_Name: Guard {side}\n" in l)
@@ -1107,6 +1109,38 @@ class AnimationContracts(unittest.TestCase):
             curve = next(b for b in curves.split("  - curve:")[1:] if f"attribute: {arm} Arm Down-Up\n" in b)
             value = float(re.search(r"\n\s+value: ([-\d.eE+]+)", curve)[1])
             self.assertLess(value, -0.4, "Neutral reference must lower the upper arm, not spread it horizontally.")
+
+
+class WeaponPrefabContracts(unittest.TestCase):
+    """Hand and sheath slots mount Object prefabs at identity, so every held weapon must share one layout."""
+
+    HAND = (0.63314587, 0.13314621, -0.13363044, 0.75069386)
+    SHIELD = (-0.52339864, 0.49984294, 0.35662672, 0.59078616)
+
+    @staticmethod
+    def components(value):
+        return tuple(float(v) for v in re.findall(r"[xyzw]: ([-\d.eE+]+)", value))
+
+    @staticmethod
+    def pivot_transform(text):
+        go = re.search(r"--- !u!1 &(\d+)\nGameObject:(?:(?!\n--- ).)*?m_Name: WeaponPivot\n", text, re.S)[1]
+        block = re.search(r"--- !u!4 &\d+\nTransform:(?:(?!\n--- ).)*?m_GameObject: \{fileID: " + go + r"\}(?:(?!\n--- ).)*", text, re.S)[0]
+        return re.search(r"m_LocalRotation: (\{.*?\})", block)[1], re.search(r"m_LocalPosition: (\{.*?\})", block)[1]
+
+    def test_every_melee_object_prefab_shares_the_hand_or_shield_pivot(self):
+        prefabs = sorted((ASSETS / "Data/Items/Weapons/Melee").glob("*/Object_Weapon_Melee_*.prefab"))
+        self.assertGreaterEqual(len(prefabs), 48 + 4)  # forged set + kept lightsabers
+        for path in prefabs:
+            with self.subTest(prefab=path.name):
+                text = path.read_text()
+                root = re.search(r"Transform:(?:(?!\n--- ).)*?m_Father: \{fileID: 0\}", text, re.S)[0]
+                self.assertIn("m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}", root)
+                self.assertIn("m_LocalPosition: {x: 0, y: 0, z: 0}", root)
+                rotation, position = self.pivot_transform(text)
+                expected = self.SHIELD if path.name.endswith("_Shield.prefab") else self.HAND
+                for actual, wanted in zip(self.components(rotation), expected):
+                    self.assertAlmostEqual(actual, wanted, places=5)  # Unity re-normalises quaternions
+                self.assertEqual(self.components(position), (0.0, 0.0, 0.0))
 
 
 if __name__ == "__main__":

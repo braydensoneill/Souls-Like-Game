@@ -1,0 +1,134 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &5970036158541296186
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1352858161083149043}
+  - component: {fileID: 8520458879491766890}
+  - component: {fileID: 252557417755062227}
+  m_Layer: 0
+  m_Name: Pickup_Weapon_Melee_Iron_Shield
+  m_TagString: Interactable
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1352858161083149043
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5970036158541296186}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 6641308588688394168}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!135 &8520458879491766890
+SphereCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5970036158541296186}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Radius: 1
+  m_Center: {x: 0, y: 0, z: 0}
+--- !u!114 &252557417755062227
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5970036158541296186}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 46f553d72b1af1145953928812961d1b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BON.WeaponPickup
+  radius: 0.6
+  interactableText: Pick up item
+  weapon: {fileID: 11400000, guid: b40c4ae916c71934c8b0766e08273fcf, type: 2}
+--- !u!1001 &4093381832349215036
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1352858161083149043}
+    m_Modifications:
+    - target: {fileID: 6883015269075415408, guid: 21cc2ec6e8c780442af35e8722bd6b1b, type: 3}
+      propertyPath: m_Name
+      value: Art_Weapon_Melee_Iron_Shield
+      objectReference: {fileID: 0}
+    - target: {fileID: 7269997201738411652, guid: 21cc2ec6e8c780442af35e8722bd6b1b, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7269997201738411652, guid: 21cc2ec6e8c780442af35e8722bd6b1b, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7269997201738411652, guid: 21cc2ec6e8c780442af35e8722bd6b1b, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7269997201738411652, guid: 21cc2ec6e8c780442af35e8722bd6b1b, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7269997201738411652, guid: 21cc2ec6e8c780442af35e8722bd6b1b, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7269997201738411652, guid: 21cc2ec6e8c780442af35e8722bd6b1b, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7269997201738411652, guid: 21cc2ec6e8c780442af35e8722bd6b1b, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7269997201738411652, guid: 21cc2ec6e8c780442af35e8722bd6b1b, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7269997201738411652, guid: 21cc2ec6e8c780442af35e8722bd6b1b, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7269997201738411652, guid: 21cc2ec6e8c780442af35e8722bd6b1b, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 21cc2ec6e8c780442af35e8722bd6b1b, type: 3}
+--- !u!4 &6641308588688394168 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7269997201738411652, guid: 21cc2ec6e8c780442af35e8722bd6b1b, type: 3}
+  m_PrefabInstance: {fileID: 4093381832349215036}
+  m_PrefabAsset: {fileID: 0}
