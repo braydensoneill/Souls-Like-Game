@@ -11,7 +11,7 @@ namespace BON
         {
             Circle, Coins, Weight, Sword, OneHand, TwoHands, Mana, Bow,
             Helmet, LeftShoulder, Amulet, RightShoulder, Chest, LeftHand, Legs, RightHand, Boots, MainHand, OffHand,
-            Spellbook, Potion, More, Square2D, Cube3D, Heart, Shield, Arrow,
+            Spellbook, Potion, Materials, Square2D, Cube3D, Heart, Shield, Arrow,
             ShortSword, LongSword, GreatSword, Axe, GreatAxe, Mace, GreatMace, Staff, Scroll
         }
         public Kind symbol;
@@ -129,14 +129,14 @@ namespace BON
                         new Vector2(.67f,.79f), new Vector2(.50f,.735f));
                     break;
                 case Kind.Potion:
-                    Block(mesh,.39f,.87f,.22f,.09f); Block(mesh,.33f,.76f,.34f,.065f);
-                    Stroke(mesh,.065f, .41f,.75f, .41f,.62f, .24f,.49f, .19f,.32f, .23f,.17f, .35f,.07f, .65f,.07f, .77f,.17f, .81f,.32f, .76f,.49f, .59f,.62f, .59f,.75f);
-                    Polygon(mesh,new Vector2(.29f,.32f),new Vector2(.70f,.39f),new Vector2(.68f,.24f),new Vector2(.60f,.17f),new Vector2(.40f,.17f),new Vector2(.32f,.23f));
-                    Ellipse(mesh,.45f,.46f,.04f,.04f);
+                    Ellipse(mesh, .50f, .35f, .30f, .28f);
+                    Block(mesh, .40f, .55f, .20f, .21f);
+                    Block(mesh, .34f, .83f, .32f, .10f);
                     break;
-                case Kind.More:
-                    for (int dot = -1; dot <= 1; dot++)
-                        Ellipse(mesh, .5f + dot * .29f, .5f, .085f, .085f);
+                case Kind.Materials:
+                    Ellipse(mesh, .50f, .70f, .16f, .16f);
+                    Ellipse(mesh, .28f, .32f, .16f, .16f);
+                    Ellipse(mesh, .72f, .32f, .16f, .16f);
                     break;
                 case Kind.Arrow:
                     Stroke(mesh,.07f,.16f,.16f,.79f,.79f);

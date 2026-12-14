@@ -17,7 +17,7 @@ namespace BON
         private static readonly InventorySymbol.Kind[] CategorySymbols =
         {
             InventorySymbol.Kind.Sword, InventorySymbol.Kind.Bow, InventorySymbol.Kind.Spellbook,
-            InventorySymbol.Kind.Chest, InventorySymbol.Kind.Potion, InventorySymbol.Kind.More
+            InventorySymbol.Kind.Chest, InventorySymbol.Kind.Potion, InventorySymbol.Kind.Materials
         };
         private UIManager manager;
         private PlayerInventory inventory;
@@ -116,7 +116,6 @@ namespace BON
             listPage = Rect(body, "Inventory page", ListLeft, 10, 752, 612);
             Arrow(listPage, "Previous category", 0, 0, "‹", () => CycleCategory(-1));
             Arrow(listPage, "Next category", 688, 0, "›", () => CycleCategory(1));
-            Box(listPage, "Category rule", 0, 60, ScrollCenter, 1, UIColours.Border);
             var edge = Box(listPage, "Scroll border", ScrollCenter - .5f, 0, 1, 0, UIColours.Border);
             edge.anchorMin = Vector2.zero; edge.anchorMax = Vector2.up;
             edge.offsetMin = new Vector2(ScrollCenter - .5f, -20); edge.offsetMax = new Vector2(ScrollCenter + .5f, 10);
@@ -203,6 +202,9 @@ namespace BON
             systemPage.gameObject.SetActive(false);
             BuildEquipmentTargets();
             gameObject.AddComponent<UIFrostedGlass>().Initialize(Camera.main, header, body, footer, ListLeft + ScrollCenter);
+            // The glass spans the screen edge to the scrollbar, including the widescreen gutter.
+            var categoryRule = Box(body.Find("Frosted glass"), "Category rule", 0, 60 - listPage.anchoredPosition.y, 0, 1, UIColours.Border);
+            categoryRule.anchorMax = Vector2.one;
             ApplyResponsiveLayout();
         }
 

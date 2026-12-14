@@ -181,7 +181,7 @@ namespace BON.Editor
                 }
                 check(bodyTint.a < .9f, "body retains a translucent glass tint");
                 InventorySymbol.Kind[] expectedCategoryIcons = { InventorySymbol.Kind.Sword, InventorySymbol.Kind.Bow, InventorySymbol.Kind.Spellbook,
-                    InventorySymbol.Kind.Chest, InventorySymbol.Kind.Potion, InventorySymbol.Kind.More };
+                    InventorySymbol.Kind.Chest, InventorySymbol.Kind.Potion, InventorySymbol.Kind.Materials };
                 foreach (InventoryCategory category in Enum.GetValues(typeof(InventoryCategory)))
                 {
                     var tab = body.Find("Inventory page/" + category);
@@ -205,7 +205,10 @@ namespace BON.Editor
                 check(switchButton.targetGraphic.transform == toggle.Find("Track/Frame") && switchButton.colors.highlightedColor == ColourCodes.Interface.Accent,
                     "hover highlights only the switch rim in gold");
                 var listPage = body.Find("Inventory page");
-                check(listPage.Find("Category rule").GetComponent<RectTransform>().rect.width == 744, "category rule reaches scrollbar");
+                var categoryEnds = new Vector3[4];
+                ((RectTransform)body.Find("Frosted glass/Category rule")).GetWorldCorners(categoryEnds);
+                check(Mathf.Abs(categoryEnds[0].x) < 1 && Mathf.Abs(categoryEnds[2].x - (trackCorners[0].x + trackCorners[2].x) * .5f) < 1,
+                    "category rule spans the left screen edge to the scrollbar");
                 listPage.Find("Previous category").GetComponent<Button>().onClick.Invoke();
                 check(listPage.Find("Materials/Category icon").GetComponent<InventorySymbol>().color == ColourCodes.Interface.Accent, "left arrow wraps to materials");
                 listPage.Find("Next category").GetComponent<Button>().onClick.Invoke();
