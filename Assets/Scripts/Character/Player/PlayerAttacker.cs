@@ -130,8 +130,7 @@ namespace BON
             EndAttack();
             _bufferedAttackAt = float.NegativeInfinity;
             playerLocomotion.EnterStrafeMode();
-            // Stop immediately, not on the next physics tick: a run/sprint must not
-            // carry the character through the first frames of a planted attack.
+            // Discard run momentum before the attack clip takes over translation.
             playerLocomotion.StopForAttack();
             // This blend duration is seconds, independent of the outgoing clip length.
             _animator.SetBool("isInteracting", true);

@@ -298,6 +298,15 @@ namespace BON
             lower.rotation = Quaternion.FromToRotation(hand.position - lower.position, shoulder + direction * d - lower.position) * lower.rotation;
         }
 
+        public void StopLocomotionAnimation()
+        {
+            // Bypass gait damping so a sprint cannot bleed into the attack blend.
+            animator.SetFloat(vertical, 0f);
+            animator.SetFloat(horizontal, 0f);
+            animator.SetFloat(CrouchVertical, 0f);
+            animator.SetFloat(CrouchHorizontal, 0f);
+        }
+
         public void UpdateAnimatorValues(float verticalMovement, float horizontalMovement, bool isSprinting)
         {
             // Direction and gait magnitude are prepared together by locomotion. Rounding
@@ -755,13 +764,6 @@ namespace BON
             if (playerManager.isAirborne)
                 return;
 
-            // Planted melee: neither input nor a clip lunge may move the capsule.
-            if (playerAttacker != null && playerAttacker.IsAttacking)
-            {
-                playerLocomotion.StopForAttack();
-                return;
-            }
-
             float _delta = Time.deltaTime;
             if (_delta <= 0)
                 return;
@@ -770,6 +772,13 @@ namespace BON
 
             Vector3 _deltaPosition = animator.deltaPosition;
             _deltaPosition.y = 0;
+
+            // deltaPosition is already world-space. Only the player's facing motor turns the body.
+            if (playerAttacker != null && playerAttacker.IsAttacking)
+            {
+                playerLocomotion.QueueAttackMotion(_deltaPosition);
+                return;
+            }
 
             // Root motion, plus any momentum a stumbling landing couldn't absorb so the player skids forward
             Vector3 _velocity = playerLocomotion.GetActionRootMotionVelocity(_deltaPosition, _delta);

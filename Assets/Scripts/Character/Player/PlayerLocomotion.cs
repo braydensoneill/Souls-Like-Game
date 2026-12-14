@@ -404,8 +404,18 @@ namespace BON
                 myTransform.rotation = Quaternion.LookRotation(_direction);
         }
 
+        // Animator runs per rendered frame. Consume each step just once, even when
+        // there are multiple animation frames or physics ticks between updates.
+        private Vector3 _pendingAttackMotion;
+
+        public void QueueAttackMotion(Vector3 planarDelta)
+        {
+            _pendingAttackMotion += planarDelta;
+        }
+
         public void StopForAttack()
         {
+            _pendingAttackMotion = Vector3.zero;
             moveDirection = Vector3.zero;
             landingCarryVelocity = Vector3.zero;
             playerManager.isSprinting = false;
@@ -432,7 +442,8 @@ namespace BON
             }
             if (playerAttacker.IsAttacking)
             {
-                StopForAttack();
+                rigidbody.linearVelocity = _pendingAttackMotion / delta;
+                _pendingAttackMotion = Vector3.zero;
                 return;
             }
             if (playerAnimatorHandler.animator.GetBool("isInteracting"))
@@ -453,14 +464,17 @@ namespace BON
 
         public void UpdateLocomotionAnimation()
         {
-            // Run once per rendered frame, including beneath an attack. Express intended
-            // travel in CHARACTER space so the feet agree with motion while turning, on
-            // entering strafe mode, and when its timer expires. No direction snapping.
-            Vector3 local = myTransform.InverseTransformDirection(GetMovementInput());
+            // The attack supplies its own footwork. Keep input for turning and recovery.
+            bool planted = playerAttacker.IsAttacking;
+            Vector3 local = planted ? Vector3.zero : myTransform.InverseTransformDirection(GetMovementInput());
             // Crouch speed even while the layer fades in or out, so the gait never races.
-            playerAnimatorHandler.UpdateCrouchPresentation(IsCrouching, local, _crouchSpeed * inputManager.moveAmount, Time.deltaTime);
-            // Keep the destination gait ready beneath full-body actions so recovery
-            // blends into the requested direction, without allowing attack movement.
+            playerAnimatorHandler.UpdateCrouchPresentation(IsCrouching, local, planted ? 0f : _crouchSpeed * inputManager.moveAmount, Time.deltaTime);
+            if (planted)
+            {
+                playerAnimatorHandler.StopLocomotionAnimation();
+                return;
+            }
+
             float speed = GetGroundSpeed();
             float gait = speed <= _walkSpeed ? 0.5f * speed / Mathf.Max(0.01f, _walkSpeed)
                 : Mathf.Lerp(0.5f, 1f, Mathf.InverseLerp(_walkSpeed, _movementSpeed, speed));
@@ -775,14 +789,13 @@ namespace BON
                 BecomeAirborne();
             }
 
-            // A planted attack needs exact support, not a damped correction that
+            // An attack step needs exact support, not a damped correction that
             // loses a little height to gravity every fixed step. Only snap when
             // THIS ground probe succeeded, so walking off an edge still falls.
             bool groundedAttack = _groundFound && playerAttacker.IsAttacking;
             if(_justLanded || groundedAttack)
             {
                 myTransform.position = _targetPosition;
-                if (groundedAttack) StopForAttack();
             }
 
             else if(playerManager.isInteracting || inputManager.moveAmount > 0)

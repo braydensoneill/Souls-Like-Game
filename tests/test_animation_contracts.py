@@ -121,7 +121,9 @@ class AnimationContracts(unittest.TestCase):
         motor = (ASSETS / "Scripts/Character/Player/PlayerLocomotion.cs").read_text()
         movement = motor.split("public void HandleMovement(float delta)")[1].split("public void UpdateLocomotionAnimation()")[0]
         self.assertIn('if (playerManager.isAirborne)', movement)
-        self.assertRegex(movement, r'if \(playerAttacker.IsAttacking\)\s*\{\s*StopForAttack\(\);\s*return;')
+        self.assertRegex(movement, r'if \(playerAttacker.IsAttacking\)\s*\{\s*rigidbody.linearVelocity = _pendingAttackMotion / delta;\s*_pendingAttackMotion = Vector3.zero;\s*return;')
+        self.assertIn('_pendingAttackMotion += planarDelta;', method(motor, 'QueueAttackMotion'))
+        self.assertIn('_pendingAttackMotion = Vector3.zero;', method(motor, 'StopForAttack'))
         self.assertIn('if (playerAnimatorHandler.animator.GetBool("isInteracting"))', movement)
         self.assertLess(movement.index('if (playerManager.isAirborne)'), movement.index('if (playerAttacker.IsAttacking)'))
         self.assertIn('if (playerStats.isDead)', movement)
@@ -129,8 +131,10 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn('Vector3.ProjectOnPlane(moveDirection, _normalVector)', movement)
         handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
         root = handler.split("private void OnAnimatorMove()")[1]
-        self.assertRegex(root, r"if \(playerAttacker != null && playerAttacker.IsAttacking\)\s*\{\s*playerLocomotion.StopForAttack\(\);\s*return;")
-        self.assertLess(root.index("playerAttacker.IsAttacking"), root.index("animator.deltaPosition"))
+        self.assertRegex(root, r"if \(playerAttacker != null && playerAttacker.IsAttacking\)\s*\{\s*playerLocomotion.QueueAttackMotion\(_deltaPosition\);\s*return;")
+        self.assertLess(root.index('animator.deltaPosition'), root.index('_deltaPosition.y = 0'))
+        self.assertLess(root.index('_deltaPosition.y = 0'), root.index('QueueAttackMotion'))
+        self.assertNotIn('animator.deltaRotation', root)
         self.assertIn('playerLocomotion.GetActionRootMotionVelocity(_deltaPosition, _delta)', root)
         self.assertIn('playerLocomotion.rigidbody.linearVelocity = _velocity', root)
 
@@ -169,12 +173,19 @@ class AnimationContracts(unittest.TestCase):
         falling = motor.split('public void HandleFalling(')[1].split('private void BecomeAirborne()')[0]
         self.assertIn('bool groundedAttack = _groundFound && playerAttacker.IsAttacking;', falling)
         self.assertIn('if(_justLanded || groundedAttack)', falling)
-        self.assertIn('if (groundedAttack) StopForAttack();', falling)
+        self.assertNotIn('StopForAttack();', falling)
         animation = motor.split('public void UpdateLocomotionAnimation()')[1].split('private bool IsBuffered')[0]
         self.assertNotIn('local *= playerAttacker.MovementSpeedMultiplier;', animation)
         self.assertIn('float speed = GetGroundSpeed();', animation)
         self.assertIn('Mathf.InverseLerp(_walkSpeed, _movementSpeed, speed)', animation)
         self.assertIn('local = local.normalized * gait;', animation)
+        self.assertIn('bool planted = playerAttacker.IsAttacking;', animation)
+        self.assertIn('Vector3 local = planted ? Vector3.zero :', animation)
+        self.assertRegex(animation, r'if \(planted\)\s*\{\s*playerAnimatorHandler.StopLocomotionAnimation\(\);\s*return;')
+        self.assertLess(animation.index('StopLocomotionAnimation()'), animation.index('UpdateAnimatorValues('))
+        handler = (ASSETS / 'Scripts/Character/Player/PlayerAnimatorHandler.cs').read_text()
+        for axis in ('vertical', 'horizontal', 'CrouchVertical', 'CrouchHorizontal'):
+            self.assertIn(f'animator.SetFloat({axis}, 0f);', method(handler, 'StopLocomotionAnimation'))
         self.assertNotIn('UpdateAttackLocomotion', animation)
         rotation = motor.split('public void HandleRotation(float _delta)')[1].split('private Vector3 GetCameraForward()')[0]
         self.assertIn('!playerAnimatorHandler.animator.GetBool("canRotate") && !playerAttacker.IsAttacking)', rotation)
@@ -532,7 +543,7 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn("SetFloat(CrouchHorizontal, Mathf.Sin(gaitRadians) * amount,", presentation)
         self.assertIn("SetFloat(CrouchVertical, Mathf.Cos(gaitRadians) * amount,", presentation)
         self.assertIn("SetFloat(CrouchPlaybackSpeed, CrouchGaitRules.PlaybackSpeed(moveSpeed, amount, authored))", presentation)
-        self.assertIn("UpdateCrouchPresentation(IsCrouching, local, _crouchSpeed * inputManager.moveAmount,", animation)
+        self.assertIn("UpdateCrouchPresentation(IsCrouching, local, planted ? 0f : _crouchSpeed * inputManager.moveAmount,", animation)
         state = self.layer_default_state("Crouch Locomotion")
         self.assertEqual(field(state, "m_SpeedParameter"), "CrouchPlaybackSpeed")
         self.assertEqual(field(state, "m_SpeedParameterActive"), "1")
