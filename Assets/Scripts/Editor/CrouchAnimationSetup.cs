@@ -219,6 +219,13 @@ namespace BON.Editor
                 });
                 controller.layers = layers.ToArray();
             }
+            // Runtime matches the gait's playback rate to the real crouch speed.
+            if (!controller.parameters.Any(p => p.name == "CrouchPlaybackSpeed"))
+                controller.AddParameter(new AnimatorControllerParameter { name = "CrouchPlaybackSpeed", type = AnimatorControllerParameterType.Float, defaultFloat = 1f });
+            var locomotion = controller.layers.First(l => l.name == "Crouch Locomotion").stateMachine.defaultState;
+            locomotion.speedParameter = "CrouchPlaybackSpeed";
+            locomotion.speedParameterActive = true;
+            EditorUtility.SetDirty(locomotion);
             var block = AssetDatabase.LoadAssetAtPath<AnimationClip>(BlockPath);
             if (block == null || !block.isHumanMotion) throw new InvalidOperationException("Convert the two-handed block first.");
             var hold = controller.layers.First(l => l.name == "Guard Two-Handed").stateMachine.states.First(s => s.state.name == "Hold").state;

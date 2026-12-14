@@ -11,6 +11,7 @@
     <Compile Include="../Assets/Scripts/Animations/JumpAnimationRules.cs" Link="JumpAnimationRules.cs" />
     <Compile Include="../Assets/Scripts/Animations/AttackAnimationRules.cs" Link="AttackAnimationRules.cs" />
     <Compile Include="../Assets/Scripts/Animations/ChargeAnimationRules.cs" Link="ChargeAnimationRules.cs" />
+    <Compile Include="../Assets/Scripts/Animations/CrouchGaitRules.cs" Link="CrouchGaitRules.cs" />
     <Compile Include="../Assets/Scripts/Items/EquipmentSelectionRules.cs" Link="EquipmentSelectionRules.cs" />
   </ItemGroup>
 </Project>

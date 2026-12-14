@@ -452,7 +452,8 @@ namespace BON
             // travel in CHARACTER space so the feet agree with motion while turning, on
             // entering strafe mode, and when its timer expires. No direction snapping.
             Vector3 local = myTransform.InverseTransformDirection(GetMovementInput());
-            playerAnimatorHandler.UpdateCrouchPresentation(IsCrouching, local, Time.deltaTime);
+            // Crouch speed even while the layer fades in or out, so the gait never races.
+            playerAnimatorHandler.UpdateCrouchPresentation(IsCrouching, local, _crouchSpeed * inputManager.moveAmount, Time.deltaTime);
             // Keep the destination gait ready beneath full-body actions so recovery
             // blends into the requested direction, without allowing attack movement.
             float speed = GetGroundSpeed();

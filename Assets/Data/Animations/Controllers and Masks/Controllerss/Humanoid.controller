@@ -146,7 +146,7 @@ AnimatorState:
   m_MirrorParameterActive: 0
   m_CycleOffsetParameterActive: 0
   m_TimeParameterActive: 0
-  m_Motion: {fileID: 7400000, guid: 011d473535eb3a54a855dfdd7f470ded, type: 2}
+  m_Motion: {fileID: -203655887218126122, guid: e38cfc999e0902f47872a56ad8cfec46, type: 3}
   m_Tag: 
   m_SpeedParameter: 
   m_MirrorParameter: AirMirror
@@ -208,13 +208,13 @@ AnimatorState:
   m_IKOnFeet: 0
   m_WriteDefaultValues: 1
   m_Mirror: 0
-  m_SpeedParameterActive: 0
+  m_SpeedParameterActive: 1
   m_MirrorParameterActive: 0
   m_CycleOffsetParameterActive: 0
   m_TimeParameterActive: 0
   m_Motion: {fileID: -5121937499323033469}
   m_Tag: 
-  m_SpeedParameter: 
+  m_SpeedParameter: CrouchPlaybackSpeed
   m_MirrorParameter: 
   m_CycleOffsetParameter: 
   m_TimeParameter: 
@@ -1802,7 +1802,7 @@ AnimatorState:
   m_MirrorParameterActive: 1
   m_CycleOffsetParameterActive: 0
   m_TimeParameterActive: 0
-  m_Motion: {fileID: 7400000, guid: 011d473535eb3a54a855dfdd7f470ded, type: 2}
+  m_Motion: {fileID: -203655887218126122, guid: e38cfc999e0902f47872a56ad8cfec46, type: 3}
   m_Tag: 
   m_SpeedParameter: 
   m_MirrorParameter: AirMirror
@@ -2352,6 +2352,12 @@ AnimatorController:
   - m_Name: CrouchVertical
     m_Type: 1
     m_DefaultFloat: 0
+    m_DefaultInt: 0
+    m_DefaultBool: 0
+    m_Controller: {fileID: 9100000}
+  - m_Name: CrouchPlaybackSpeed
+    m_Type: 1
+    m_DefaultFloat: 1
     m_DefaultInt: 0
     m_DefaultBool: 0
     m_Controller: {fileID: 9100000}
@@ -3011,7 +3017,7 @@ AnimatorState:
   m_MirrorParameterActive: 0
   m_CycleOffsetParameterActive: 0
   m_TimeParameterActive: 0
-  m_Motion: {fileID: 7400000, guid: 011d473535eb3a54a855dfdd7f470ded, type: 2}
+  m_Motion: {fileID: -203655887218126122, guid: e38cfc999e0902f47872a56ad8cfec46, type: 3}
   m_Tag: 
   m_SpeedParameter: 
   m_MirrorParameter: 
@@ -3027,7 +3033,7 @@ AnimatorStateTransition:
   m_Conditions:
   - m_ConditionMode: 4
     m_ConditionEvent: VerticalVelocity
-    m_EventTreshold: -18
+    m_EventTreshold: -10
   - m_ConditionMode: 2
     m_ConditionEvent: isLandingSoon
     m_EventTreshold: 0
@@ -3037,7 +3043,7 @@ AnimatorStateTransition:
   m_Mute: 0
   m_IsExit: 0
   serializedVersion: 3
-  m_TransitionDuration: 0.4
+  m_TransitionDuration: 0.2
   m_TransitionOffset: 0
   m_ExitTime: 0
   m_HasExitTime: 0
@@ -3200,7 +3206,7 @@ AnimatorStateTransition:
   m_Conditions:
   - m_ConditionMode: 4
     m_ConditionEvent: VerticalVelocity
-    m_EventTreshold: -18
+    m_EventTreshold: -10
   - m_ConditionMode: 2
     m_ConditionEvent: isLandingSoon
     m_EventTreshold: 0
@@ -3210,7 +3216,7 @@ AnimatorStateTransition:
   m_Mute: 0
   m_IsExit: 0
   serializedVersion: 3
-  m_TransitionDuration: 0.4
+  m_TransitionDuration: 0.2
   m_TransitionOffset: 0
   m_ExitTime: 0
   m_HasExitTime: 0
@@ -4428,7 +4434,7 @@ AnimatorStateTransition:
   m_Conditions:
   - m_ConditionMode: 4
     m_ConditionEvent: VerticalVelocity
-    m_EventTreshold: -18
+    m_EventTreshold: -10
   - m_ConditionMode: 2
     m_ConditionEvent: isLandingSoon
     m_EventTreshold: 0
@@ -4438,7 +4444,7 @@ AnimatorStateTransition:
   m_Mute: 0
   m_IsExit: 0
   serializedVersion: 3
-  m_TransitionDuration: 0.4
+  m_TransitionDuration: 0.2
   m_TransitionOffset: 0
   m_ExitTime: 0
   m_HasExitTime: 0
@@ -4713,7 +4719,7 @@ AnimatorStateTransition:
   m_Conditions:
   - m_ConditionMode: 4
     m_ConditionEvent: VerticalVelocity
-    m_EventTreshold: -18
+    m_EventTreshold: -10
   - m_ConditionMode: 2
     m_ConditionEvent: isLandingSoon
     m_EventTreshold: 0
@@ -4723,7 +4729,7 @@ AnimatorStateTransition:
   m_Mute: 0
   m_IsExit: 0
   serializedVersion: 3
-  m_TransitionDuration: 0.4
+  m_TransitionDuration: 0.2
   m_TransitionOffset: 0
   m_ExitTime: 0
   m_HasExitTime: 0

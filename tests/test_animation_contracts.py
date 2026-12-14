@@ -526,8 +526,22 @@ class AnimationContracts(unittest.TestCase):
         self.assertLess(animation.index("UpdateCrouchPresentation"), animation.index("local = local.normalized * gait"))
         handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
         presentation = method(handler, "UpdateCrouchPresentation")
-        for parameter, component in (("CrouchHorizontal", "x"), ("CrouchVertical", "z")):
-            self.assertIn(f"SetFloat({parameter}, localMovement.{component},", presentation)
+        # One gait at a time (no cross-gait blends that float the feet), twisted toward
+        # the heading and played at a rate matched to the real crouch speed.
+        self.assertIn("CrouchGaitRules.Choose(heading, _crouchGait, _crouchGaitHysteresis)", presentation)
+        self.assertIn("SetFloat(CrouchHorizontal, Mathf.Sin(gaitRadians) * amount,", presentation)
+        self.assertIn("SetFloat(CrouchVertical, Mathf.Cos(gaitRadians) * amount,", presentation)
+        self.assertIn("SetFloat(CrouchPlaybackSpeed, CrouchGaitRules.PlaybackSpeed(moveSpeed, amount, authored))", presentation)
+        self.assertIn("UpdateCrouchPresentation(IsCrouching, local, _crouchSpeed * inputManager.moveAmount,", animation)
+        state = self.layer_default_state("Crouch Locomotion")
+        self.assertEqual(field(state, "m_SpeedParameter"), "CrouchPlaybackSpeed")
+        self.assertEqual(field(state, "m_SpeedParameterActive"), "1")
+        self.assertRegex(self.blocks["9100000"], r"m_Name: CrouchPlaybackSpeed\s+m_Type: 1\s+m_DefaultFloat: 1\b")
+        late = handler.split("private void LateUpdate()", 1)[1].split("private void PlaceGuardShield", 1)[0]
+        self.assertLess(late.index("ApplyCrouchTwist();"), late.index("PlaceGuardShield(true);"))
+        twist = method(handler, "ApplyCrouchTwist")
+        self.assertIn("_crouchTwist * animator.GetLayerWeight(_crouchLayer)", twist)
+        self.assertIn("_spineBone.rotation = Quaternion.Inverse(twist) * _spineBone.rotation;", twist)
         for gate in ("!playerStats.isDead", "!playerManager.isAirborne", '!animator.GetBool("isInteracting")'):
             self.assertIn(gate, presentation)
 
@@ -853,6 +867,34 @@ class AnimationContracts(unittest.TestCase):
         self.assertNotIn("if (_runningJump)", extent)
         takeoff = handler.split("public void PlayStandingJump")[1].split("public void UpdateStandingJumpExtent")[0]
         self.assertIn('animator.SetBool(_airMirrorHash, false);', takeoff)
+
+    def test_fall_states_use_imported_falling_loop_and_enter_on_real_drops(self):
+        meta = (ASSETS / "Data/Animations/Humanoid/Bundles/Falling.fbx.meta").read_text()
+        guid = re.search(r"^guid: (\w+)", meta, re.M)[1]
+        # Humanoid, looping, in place: physics owns the fall, the clip never drives the root.
+        self.assertIn("animationType: 3", meta)
+        for setting in ("loopTime: 1", "loopBlendOrientation: 1", "loopBlendPositionY: 1", "loopBlendPositionXZ: 1"):
+            self.assertIn(setting, meta)
+        machine = self.blocks["-142685527776795787"]
+        states = {field(self.blocks[i], "m_Name"): self.blocks[i]
+                  for i in re.findall(r"m_State: \{fileID: (-?\d+)\}", machine)}
+        for name in ("Fall", "Fall_Standing", "Fall_Running"):
+            with self.subTest(state=name):
+                self.assertIn(f"guid: {guid}", field(states[name], "m_Motion"))
+        entries = 0
+        for name, state in states.items():
+            for tid in re.findall(r"- \{fileID: (-?\d+)\}", state.split("m_Transitions:", 1)[1].split("m_StateMachineBehaviours", 1)[0]):
+                transition = self.blocks[tid]
+                destination = self.blocks[re.search(r"m_DstState: \{fileID: (-?\d+)\}", transition)[1]]
+                if not field(destination, "m_Name").startswith("Fall"):
+                    continue
+                entries += 1
+                # Flat-ground jumps land at ~7.6 m/s, so jumps never enter the fall loop;
+                # real drops reach it quickly enough for it to be seen.
+                threshold = float(re.search(r"m_ConditionEvent: VerticalVelocity\n\s+m_EventTreshold: ([-\d.]+)", transition)[1])
+                self.assertEqual(threshold, -10)
+                self.assertAlmostEqual(float(field(transition, "m_TransitionDuration")), 0.2)
+        self.assertEqual(entries, 5)
 
     def test_authored_run_jump_has_compact_pose_and_no_root_travel(self):
         clip = (ASSETS / "Data/Animations/Humanoid/Movement/Running Jump Authored.anim").read_text()

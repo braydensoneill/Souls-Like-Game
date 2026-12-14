@@ -23,6 +23,20 @@ namespace BON
         private int _crouchLayer = -1;
         private static readonly int CrouchHorizontal = Animator.StringToHash("CrouchHorizontal");
         private static readonly int CrouchVertical = Animator.StringToHash("CrouchVertical");
+        private static readonly int CrouchPlaybackSpeed = Animator.StringToHash("CrouchPlaybackSpeed");
+
+        [Header("Crouch Gait")]
+        [Tooltip("Planted-foot speed of the forward/backward crouch walk at normal playback (m/s)")]
+        [Min(0.1f)] [SerializeField] private float _crouchWalkAnimSpeed = 1.24f;
+        [Tooltip("Planted-foot speed of the crouch strafes at normal playback (m/s)")]
+        [Min(0.1f)] [SerializeField] private float _crouchStrafeAnimSpeed = 1.0f;
+        [Tooltip("Extra degrees past a diagonal before switching gait, so diagonals don't flicker")]
+        [Range(0, 30)] [SerializeField] private float _crouchGaitHysteresis = 10f;
+        [Tooltip("Time for the legs to turn toward a new travel direction")]
+        [Min(0.01f)] [SerializeField] private float _crouchTwistBlendTime = 0.12f;
+        private int _crouchGait = CrouchGaitRules.None;
+        private float _crouchTwist;
+        private Transform _hipsBone, _spineBone;
 
         [Header("Heavy Charge Presentation")]
         [Min(0.01f)] [SerializeField] private float _chargeBlendTime = 0.07f;
@@ -143,6 +157,8 @@ namespace BON
             {
                 _leftFoot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
                 _rightFoot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+                _hipsBone = animator.GetBoneTransform(HumanBodyBones.Hips);
+                _spineBone = animator.GetBoneTransform(HumanBodyBones.Spine);
             }
 
             if (animator.isHuman)
@@ -187,6 +203,7 @@ namespace BON
         {
             if (animator != null && animator.enabled && animator.isHuman && playerManager != null)
             {
+                ApplyCrouchTwist();
                 PlaceGuardShield(true);
                 PlaceGuardShield(false);
             }
@@ -345,14 +362,42 @@ namespace BON
             if (layer >= 0) animator.SetLayerWeight(layer, Mathf.MoveTowards(animator.GetLayerWeight(layer), active ? 1f : 0f, blend));
         }
 
-        public void UpdateCrouchPresentation(bool crouching, Vector3 localMovement, float delta)
+        public void UpdateCrouchPresentation(bool crouching, Vector3 localMovement, float moveSpeed, float delta)
         {
             if (_crouchLayer < 0) return;
             bool active = crouching && !playerStats.isDead && !playerManager.isAirborne && !animator.GetBool("isInteracting");
-            animator.SetFloat(CrouchHorizontal, localMovement.x, _locomotionDampTime, delta);
-            animator.SetFloat(CrouchVertical, localMovement.z, _locomotionDampTime, delta);
+            // One gait at a time: the gait parameters point straight at a single clip and
+            // the leg twist (LateUpdate) turns its stride toward the real travel direction.
+            float amount = Mathf.Clamp01(new Vector2(localMovement.x, localMovement.z).magnitude);
+            float twistTarget = 0f;
+            if (amount > 0.1f)
+            {
+                float heading = Mathf.Atan2(localMovement.x, localMovement.z) * Mathf.Rad2Deg;
+                _crouchGait = CrouchGaitRules.Choose(heading, _crouchGait, _crouchGaitHysteresis);
+                twistTarget = CrouchGaitRules.Twist(heading, _crouchGait);
+            }
+            else if (amount <= 0.01f) _crouchGait = CrouchGaitRules.None;
+            int gait = _crouchGait == CrouchGaitRules.None ? CrouchGaitRules.Forward : _crouchGait;
+            float gaitRadians = CrouchGaitRules.GaitAngle(gait) * Mathf.Deg2Rad;
+            animator.SetFloat(CrouchHorizontal, Mathf.Sin(gaitRadians) * amount, _locomotionDampTime, delta);
+            animator.SetFloat(CrouchVertical, Mathf.Cos(gaitRadians) * amount, _locomotionDampTime, delta);
+            float authored = gait % 2 == 0 ? _crouchWalkAnimSpeed : _crouchStrafeAnimSpeed;
+            animator.SetFloat(CrouchPlaybackSpeed, CrouchGaitRules.PlaybackSpeed(moveSpeed, amount, authored));
+            _crouchTwist = Mathf.Lerp(_crouchTwist, twistTarget, 1f - Mathf.Exp(-Mathf.Max(0f, delta) / _crouchTwistBlendTime));
             animator.SetLayerWeight(_crouchLayer, Mathf.MoveTowards(animator.GetLayerWeight(_crouchLayer), active ? 1f : 0f,
                 Mathf.Max(0f, delta) / Mathf.Max(0.01f, _crouchBlendTime)));
+        }
+
+        // Turns the legs toward the travel direction and counter-turns the spine, so the
+        // upper body (and any guard) keeps facing where the player aims.
+        private void ApplyCrouchTwist()
+        {
+            if (_crouchLayer < 0 || _hipsBone == null || _spineBone == null) return;
+            float angle = _crouchTwist * animator.GetLayerWeight(_crouchLayer);
+            if (Mathf.Abs(angle) < 0.01f) return;
+            Quaternion twist = Quaternion.AngleAxis(angle, playerManager.transform.up);
+            _hipsBone.rotation = twist * _hipsBone.rotation;
+            _spineBone.rotation = Quaternion.Inverse(twist) * _spineBone.rotation;
         }
 
         public void SetAttackChargeIntent(WeaponItem weapon, bool held, float heldSeconds)

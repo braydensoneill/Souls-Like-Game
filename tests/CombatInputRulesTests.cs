@@ -284,5 +284,37 @@ public static class CombatInputRulesTests
                 "Landing must settle completely at every tested update rate.");
         }
         Console.WriteLine("PASS: standing-jump landmarks, no rewind, no contact snap, and 30/50/60/120 Hz progression.");
+        CrouchGaitTests();
+    }
+
+    private static void CrouchGaitTests()
+    {
+        const int F = CrouchGaitRules.Forward, R = CrouchGaitRules.Right, B = CrouchGaitRules.Backward, L = CrouchGaitRules.Left, N = CrouchGaitRules.None;
+        // Fresh starts pick the nearest gait; exact (keyboard) diagonals prefer forward/backward.
+        var fresh = new[] { (0f, F), (90f, R), (180f, B), (-90f, L), (-180f, B), (30f, F), (60f, R),
+            (45f, F), (-45f, F), (135f, B), (-135f, B), (44f, F), (46f, R), (-46f, L), (134f, R), (136f, B) };
+        foreach (var c in fresh)
+            Check(CrouchGaitRules.Choose(c.Item1, N, 10f) == c.Item2, $"Fresh heading {c.Item1} should pick gait {c.Item2}.");
+        // Hysteresis: hold the current gait up to 45 + 10 degrees, then switch to the nearest.
+        Check(CrouchGaitRules.Choose(45f, R, 10f) == R, "Strafing right then adding forward keeps the strafe.");
+        Check(CrouchGaitRules.Choose(54f, F, 10f) == F, "Within hysteresis the gait must not flicker.");
+        Check(CrouchGaitRules.Choose(56f, F, 10f) == R, "Beyond hysteresis the nearest gait takes over.");
+        Check(CrouchGaitRules.Choose(-170f, F, 10f) == B, "Reversing picks the backward gait.");
+        // The twist always turns the chosen gait onto the heading, never more than 45 + hysteresis.
+        for (float heading = -180f; heading <= 180f; heading += 7.5f)
+        for (int current = N; current <= L; current++)
+        {
+            int gait = CrouchGaitRules.Choose(heading, current, 10f);
+            float twist = CrouchGaitRules.Twist(heading, gait);
+            Check(Math.Abs(twist) <= 55.001f, $"Twist {twist} too large at heading {heading} from gait {current}.");
+            Check(Math.Abs(CrouchGaitRules.DeltaAngle(CrouchGaitRules.GaitAngle(gait) + twist, heading)) < 0.001f,
+                "Gait plus twist must equal the heading.");
+        }
+        // Playback keeps the planted foot in step with movement; idle plays at normal speed.
+        Check(Math.Abs(CrouchGaitRules.PlaybackSpeed(1.5f, 1f, 1.25f) - 1.2f) < 0.0001f, "Full input must match speed.");
+        Check(CrouchGaitRules.PlaybackSpeed(0f, 0f, 1.25f) == 1f, "Idle must play at normal speed.");
+        Check(Math.Abs(CrouchGaitRules.PlaybackSpeed(0.75f, 0.5f, 1f) - 1.25f) < 0.0001f, "Partial input eases toward the matched rate.");
+        Check(CrouchGaitRules.PlaybackSpeed(1.5f, 1f, 0f) == 1f, "Invalid authored speed must not divide by zero.");
+        Console.WriteLine("PASS: crouch gait selection, hysteresis, leg twist and speed matching.");
     }
 }
