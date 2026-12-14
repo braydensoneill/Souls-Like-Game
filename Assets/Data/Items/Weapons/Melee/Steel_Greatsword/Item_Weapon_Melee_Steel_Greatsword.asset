@@ -14,6 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BON.WeaponItem
   itemIcon: {fileID: 21300000, guid: 7d547b7dca5aa154f9c626e54a1f84f0, type: 3}
   itemName: Steel Greatsword
+  inventoryCategory: 0
+  isAmmunition: 0
+  weight: 1
+  description: 
   modelPrefab: {fileID: 8218753573024171932, guid: 1ca795e9381c8aa46a2647d3c879f0ae, type: 3}
   isUnarmed: 0
   isHeavy: 1

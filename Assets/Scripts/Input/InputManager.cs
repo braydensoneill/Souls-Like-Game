@@ -165,11 +165,18 @@ namespace BON
 
         public void TickInput(float _delta)
         {
+            HandleLeftPanelInput();
+            if (uiManager.leftPanel.activeSelf)
+            {
+                horizontal = vertical = moveAmount = mouseX = mouseY = 0;
+                input_A = input_Jump = flag_Sprint = false;
+                HandleWeaponInput(_delta);
+                return;
+            }
             HandlePlayerMoveInput(_delta);
             HandleCameraMoveInput(_delta);
             HandleCameraZoomInput(_delta);
             HandleQuickSlotInput();
-            HandleLeftPanelInput();
             playerLocomotion.UpdateCrouch(input_Crouch && !input_RB && !playerStats.isDead &&
                 !uiManager.leftPanel.activeSelf && !uiManager.selectWindow.activeSelf);
             HandleSprintInput();
@@ -184,6 +191,16 @@ namespace BON
             horizontal = movement.x;
             vertical = movement.y;
             moveAmount = movement.magnitude;
+        }
+
+        public void ClearMenuActionInputs()
+        {
+            // Closing with a click, B or a held trigger must not become a gameplay action.
+            input_A = input_B = input_Jump = input_Crouch = input_RB = input_LB = false;
+            input_RT = input_LT = input_CriticalAttack = input_Dpad_Left = input_Dpad_Right = false;
+            _rightTriggerHeld = _leftTriggerHeld = _criticalAttackHeld = _blockInputHeld = false;
+            flag_Roll = flag_Sprint = false;
+            ResetAttackInput(true);
         }
 
         private void HandleCameraMoveInput(float _delta)
@@ -368,24 +385,9 @@ namespace BON
 
         private void HandleLeftPanelInput()
         {
-            if (input_LeftPanel)
-            {
-                flag_LeftPanel = !flag_LeftPanel;
-
-                if (flag_LeftPanel)
-                {
-                    uiManager.UpdateWeaponInventorySlots();
-                    uiManager.OpenLeftPanelWindow();
-                    uiManager.hudWindow.SetActive(false);
-                }
-
-                else
-                {
-                    uiManager.CloseSelectWindow();
-                    uiManager.CloseLeftPanelWindows();
-                    uiManager.hudWindow.SetActive(true);
-                }
-            }
+            uiManager.HandleInterfaceInput(input_LeftPanel);
+            input_LeftPanel = false;
+            flag_LeftPanel = uiManager.IsInterfaceOpen;
         }
 
         private void HandleCriticalAttackInput()

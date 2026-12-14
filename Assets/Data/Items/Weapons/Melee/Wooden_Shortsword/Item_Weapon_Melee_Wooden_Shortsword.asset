@@ -14,6 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BON.WeaponItem
   itemIcon: {fileID: 21300000, guid: b514d8c9ca5ed6f46935ac34625adc73, type: 3}
   itemName: Wooden Shortsword
+  inventoryCategory: 0
+  isAmmunition: 0
+  weight: 1
+  description: 
   modelPrefab: {fileID: 6772775627874635332, guid: da0e7e6a6a8e896458365faa2d5629ae, type: 3}
   isUnarmed: 0
   isHeavy: 0

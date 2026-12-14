@@ -14,6 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   itemIcon: {fileID: 21300000, guid: 81dda35f3e804224fa1966a370c30ad1, type: 3}
   itemName: Iron Sword
+  inventoryCategory: 0
+  isAmmunition: 0
+  weight: 1
+  description: 
   modelPrefab: {fileID: 4329264159065547410, guid: 68133899b320b7e468066e63693cf026, type: 3}
   isUnarmed: 0
   isHeavy: 0

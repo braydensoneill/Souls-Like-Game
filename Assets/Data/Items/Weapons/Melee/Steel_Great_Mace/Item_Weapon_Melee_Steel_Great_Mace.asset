@@ -14,6 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BON.WeaponItem
   itemIcon: {fileID: 21300000, guid: 53358007aa9e9d544a1eb63751079b8c, type: 3}
   itemName: Steel Great Mace
+  inventoryCategory: 0
+  isAmmunition: 0
+  weight: 1
+  description: 
   modelPrefab: {fileID: 5378190591284636862, guid: 881fe26379242df4aa029eee45b3bdb6, type: 3}
   isUnarmed: 0
   isHeavy: 1

@@ -14,6 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BON.WeaponItem
   itemIcon: {fileID: 21300000, guid: 713963cf4918d2d4fa7d7b1a06a5ca58, type: 3}
   itemName: Elvish Great Mace
+  inventoryCategory: 0
+  isAmmunition: 0
+  weight: 1
+  description: 
   modelPrefab: {fileID: 8254544250589006997, guid: 4e373aaf6c2ebdf429de4779f19eb527, type: 3}
   isUnarmed: 0
   isHeavy: 1

@@ -14,6 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BON.WeaponItem
   itemIcon: {fileID: 21300000, guid: 467e36b55f716874ab7e3042899fc7e3, type: 3}
   itemName: Bronze Shortsword
+  inventoryCategory: 0
+  isAmmunition: 0
+  weight: 1
+  description: 
   modelPrefab: {fileID: 190841065533643352, guid: 632a829b56425f544880820e7731bd1d, type: 3}
   isUnarmed: 0
   isHeavy: 0

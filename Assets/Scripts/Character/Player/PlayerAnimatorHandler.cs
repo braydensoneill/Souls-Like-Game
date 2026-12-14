@@ -308,7 +308,16 @@ namespace BON
 
         public void SetGuardPose(BlockingHand hand, bool rightShield, bool leftShield)
         {
-            _guardHand = hand;
+            // Only presentation changes: retain the real blocking/parrying hand in gameplay.
+            bool supportedGrip = GuardPoseRules.UseSupportedGrip(hand, playerInventory.rightWeapon, playerInventory.leftWeapon);
+            _guardHand = supportedGrip ? BlockingHand.TwoHanded : hand;
+            if (_guardHand == BlockingHand.TwoHanded && _guardTwoHandLayer >= 0)
+            {
+                string state = supportedGrip && hand == BlockingHand.Left ? "Guard Two-Handed.Hold_Left" : "Guard Two-Handed.Hold";
+                int hash = Animator.StringToHash(state);
+                if (animator.HasState(_guardTwoHandLayer, hash) && animator.GetCurrentAnimatorStateInfo(_guardTwoHandLayer).fullPathHash != hash)
+                    animator.Play(hash, _guardTwoHandLayer, 0);
+            }
             if (hand != BlockingHand.None) ClearAttackCharge();
             if (hand == BlockingHand.Right || hand == BlockingHand.Both)
                 SelectGuardState(_guardRightLayer, "Guard Right.", rightShield, ref _guardRightHash);

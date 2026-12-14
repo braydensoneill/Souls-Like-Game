@@ -14,6 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BON.WeaponItem
   itemIcon: {fileID: 21300000, guid: 5956535ec36462541a82df2aba57ffc6, type: 3}
   itemName: Wooden Shield
+  inventoryCategory: 0
+  isAmmunition: 0
+  weight: 1
+  description: 
   modelPrefab: {fileID: 4687573159870015117, guid: 8a23635187565a646a17c2c64b55cb65, type: 3}
   isUnarmed: 0
   isHeavy: 0

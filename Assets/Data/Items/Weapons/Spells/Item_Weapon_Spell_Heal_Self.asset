@@ -14,10 +14,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   itemIcon: {fileID: 21300000, guid: 669ad388d0c30f546aebe025d07e0b87, type: 3}
   itemName: Heal Player
-  spellWarmUpFX: {fileID: 5770811148750596353, guid: b15d27d19765ad04c87eb0986a0a9ad0,
-    type: 3}
-  spellCastFX: {fileID: 5770811148750596353, guid: b15d27d19765ad04c87eb0986a0a9ad0,
-    type: 3}
+  inventoryCategory: 2
+  isAmmunition: 0
+  weight: 1
+  description: 
+  spellWarmUpFX: {fileID: 5770811148750596353, guid: b15d27d19765ad04c87eb0986a0a9ad0, type: 3}
+  spellCastFX: {fileID: 5770811148750596353, guid: b15d27d19765ad04c87eb0986a0a9ad0, type: 3}
   spellAnimation: Spell_Heal
   manaCost: 20
   isFaithSpell: 1

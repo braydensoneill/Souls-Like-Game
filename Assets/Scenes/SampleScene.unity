@@ -2961,6 +2961,10 @@ PrefabInstance:
       propertyPath: m_Intensity
       value: 1.5
       objectReference: {fileID: 0}
+    - target: {fileID: 8504436117295146750, guid: 939b7bdc65ddf1646a9d5d7a8081dbac, type: 3}
+      propertyPath: m_CullingMask.m_Bits
+      value: 4294967295
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -5691,6 +5695,10 @@ PrefabInstance:
       propertyPath: m_Intensity
       value: 1.5
       objectReference: {fileID: 0}
+    - target: {fileID: 8504436117295146750, guid: 939b7bdc65ddf1646a9d5d7a8081dbac, type: 3}
+      propertyPath: m_CullingMask.m_Bits
+      value: 4294967295
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -6296,6 +6304,10 @@ PrefabInstance:
     - target: {fileID: 8504436117295146750, guid: 939b7bdc65ddf1646a9d5d7a8081dbac, type: 3}
       propertyPath: m_Intensity
       value: 1.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 8504436117295146750, guid: 939b7bdc65ddf1646a9d5d7a8081dbac, type: 3}
+      propertyPath: m_CullingMask.m_Bits
+      value: 4294967295
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -7606,6 +7618,10 @@ PrefabInstance:
       propertyPath: m_Intensity
       value: 1.5
       objectReference: {fileID: 0}
+    - target: {fileID: 8504436117295146750, guid: 939b7bdc65ddf1646a9d5d7a8081dbac, type: 3}
+      propertyPath: m_CullingMask.m_Bits
+      value: 4294967295
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -8811,6 +8827,10 @@ PrefabInstance:
     - target: {fileID: 8504436117295146750, guid: 939b7bdc65ddf1646a9d5d7a8081dbac, type: 3}
       propertyPath: m_Intensity
       value: 1.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 8504436117295146750, guid: 939b7bdc65ddf1646a9d5d7a8081dbac, type: 3}
+      propertyPath: m_CullingMask.m_Bits
+      value: 4294967295
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -13739,6 +13759,10 @@ PrefabInstance:
       propertyPath: m_Intensity
       value: 1.5
       objectReference: {fileID: 0}
+    - target: {fileID: 8504436117295146750, guid: 939b7bdc65ddf1646a9d5d7a8081dbac, type: 3}
+      propertyPath: m_CullingMask.m_Bits
+      value: 4294967295
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -16105,6 +16129,10 @@ PrefabInstance:
     - target: {fileID: 8504436117295146750, guid: 939b7bdc65ddf1646a9d5d7a8081dbac, type: 3}
       propertyPath: m_Intensity
       value: 1.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 8504436117295146750, guid: 939b7bdc65ddf1646a9d5d7a8081dbac, type: 3}
+      propertyPath: m_CullingMask.m_Bits
+      value: 4294967295
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -29598,6 +29626,10 @@ PrefabInstance:
       propertyPath: m_Intensity
       value: 1.5
       objectReference: {fileID: 0}
+    - target: {fileID: 8504436117295146750, guid: 939b7bdc65ddf1646a9d5d7a8081dbac, type: 3}
+      propertyPath: m_CullingMask.m_Bits
+      value: 4294967295
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -30256,6 +30288,10 @@ PrefabInstance:
       propertyPath: m_Intensity
       value: 1.5
       objectReference: {fileID: 0}
+    - target: {fileID: 8504436117295146750, guid: 939b7bdc65ddf1646a9d5d7a8081dbac, type: 3}
+      propertyPath: m_CullingMask.m_Bits
+      value: 4294967295
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -30792,6 +30828,10 @@ PrefabInstance:
       propertyPath: m_Intensity
       value: 1.5
       objectReference: {fileID: 0}
+    - target: {fileID: 8504436117295146750, guid: 939b7bdc65ddf1646a9d5d7a8081dbac, type: 3}
+      propertyPath: m_CullingMask.m_Bits
+      value: 4294967295
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -30990,6 +31030,10 @@ PrefabInstance:
     - target: {fileID: 8504436117295146750, guid: 939b7bdc65ddf1646a9d5d7a8081dbac, type: 3}
       propertyPath: m_Intensity
       value: 1.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 8504436117295146750, guid: 939b7bdc65ddf1646a9d5d7a8081dbac, type: 3}
+      propertyPath: m_CullingMask.m_Bits
+      value: 4294967295
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -34197,6 +34241,10 @@ PrefabInstance:
     - target: {fileID: 6286842193366337729, guid: 077362066ad25ec458d9cee87a43ca3e, type: 3}
       propertyPath: m_Name
       value: Pickup_Weapon_Melee_Lightsaber_Purple
+      objectReference: {fileID: 0}
+    - target: {fileID: 8385799754406600548, guid: 077362066ad25ec458d9cee87a43ca3e, type: 3}
+      propertyPath: m_CullingMask.m_Bits
+      value: 4294967295
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -39364,6 +39412,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 3178351525064613899, guid: 7264cd12d9982ac4eac1e81b496cee2b, type: 3}
+      propertyPath: m_CullingMask.m_Bits
+      value: 4294967295
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -39404,6 +39456,10 @@ PrefabInstance:
     - target: {fileID: 3791524044624354625, guid: d2395afa06d961a498475f5da7a2b450, type: 3}
       propertyPath: m_Name
       value: Lightbulb
+      objectReference: {fileID: 0}
+    - target: {fileID: 5013992402638248623, guid: d2395afa06d961a498475f5da7a2b450, type: 3}
+      propertyPath: m_CullingMask.m_Bits
+      value: 4294967295
       objectReference: {fileID: 0}
     - target: {fileID: 8140819100489394184, guid: d2395afa06d961a498475f5da7a2b450, type: 3}
       propertyPath: m_LocalPosition.x
@@ -40371,6 +40427,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1648081610}
     m_Modifications:
+    - target: {fileID: 2499538082196872789, guid: 2091458641eaa3e4a8d35235912d3b15, type: 3}
+      propertyPath: m_CullingMask.m_Bits
+      value: 4294967295
+      objectReference: {fileID: 0}
     - target: {fileID: 5500591831157520970, guid: 2091458641eaa3e4a8d35235912d3b15, type: 3}
       propertyPath: m_RootOrder
       value: 2
@@ -40657,6 +40717,10 @@ PrefabInstance:
       propertyPath: m_Intensity
       value: 1.5
       objectReference: {fileID: 0}
+    - target: {fileID: 8504436117295146750, guid: 939b7bdc65ddf1646a9d5d7a8081dbac, type: 3}
+      propertyPath: m_CullingMask.m_Bits
+      value: 4294967295
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -40756,6 +40820,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1648081610}
     m_Modifications:
+    - target: {fileID: 6435940629254436239, guid: b5768711453563341b154adf3ad4cd22, type: 3}
+      propertyPath: m_CullingMask.m_Bits
+      value: 4294967295
+      objectReference: {fileID: 0}
     - target: {fileID: 6871874254160426026, guid: b5768711453563341b154adf3ad4cd22, type: 3}
       propertyPath: m_RootOrder
       value: 1
@@ -41006,6 +41074,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1648081610}
     m_Modifications:
+    - target: {fileID: 589586400918998798, guid: 877fe351feb1c0d49a23cd6dfd5810f4, type: 3}
+      propertyPath: m_CullingMask.m_Bits
+      value: 4294967295
+      objectReference: {fileID: 0}
     - target: {fileID: 9024483303556809606, guid: 877fe351feb1c0d49a23cd6dfd5810f4, type: 3}
       propertyPath: m_RootOrder
       value: 0

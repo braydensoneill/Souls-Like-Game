@@ -14,6 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BON.WeaponItem
   itemIcon: {fileID: 21300000, guid: d49f62679e65a99418cfc37d8ba4c747, type: 3}
   itemName: Wooden Greatsword
+  inventoryCategory: 0
+  isAmmunition: 0
+  weight: 1
+  description: 
   modelPrefab: {fileID: 821956299581347234, guid: 1f782f15238efac4583a8bf5f5f098ae, type: 3}
   isUnarmed: 0
   isHeavy: 1

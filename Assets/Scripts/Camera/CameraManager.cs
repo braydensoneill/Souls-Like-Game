@@ -7,7 +7,6 @@ namespace BON
     {
         private InputManager inputManager;
         public static CameraManager singleton;
-        private UIManager uiManager;
 
         [Header("General")]
         public Transform targetTransform;
@@ -56,7 +55,6 @@ namespace BON
             defaultPosition = cameraTransform.localPosition.z;
             ignoreLayers = ~(1 << 0 | 1 << 8 | 1 << 10 | 1 << 11 | 1 << 12 | 1 << 13 | 1 << 14);    // Don't ignore layer 9 (environment layer)
             inputManager = FindObjectOfType<InputManager>();
-            uiManager = FindObjectOfType<UIManager>();
         }
 
         private void Update()
@@ -130,7 +128,7 @@ namespace BON
 
         public void HandleCameraRotation(float _delta, float _mouseXInput, float _mouseYInput)
         {
-            // The camera is frozen while the menu is open
+            // Keep following the player, but reserve pointer movement for the menu.
             if (inputManager.flag_LeftPanel == true)
                 return;
 
@@ -153,26 +151,9 @@ namespace BON
         public void HandleLeftPanelCameraPosition()
         {
             Vector3 velocity = Vector3.zero;
-            Vector3 newPositionLeftPanelOn = new Vector3(cameraPivotXLeftPanel, pivotPositionYLeftPanel);
             Vector3 newPositionRightPanelOff = new Vector3(cameraPivotXNormal, pivotPositionYNormal);
-
-            if (uiManager.leftPanel.activeSelf == true)
-            {
-                cameraPivotTransform.transform.localPosition = Vector3.SmoothDamp(
-                    cameraPivotTransform.transform.localPosition,
-                    newPositionLeftPanelOn,
-                    ref velocity,
-                    Time.deltaTime);
-            }
-
-            else
-            {
-                cameraPivotTransform.transform.localPosition = Vector3.SmoothDamp(
-                    cameraPivotTransform.transform.localPosition,
-                    newPositionRightPanelOff,
-                    ref velocity,
-                    Time.deltaTime);
-            }
+            cameraPivotTransform.localPosition = Vector3.SmoothDamp(cameraPivotTransform.localPosition,
+                newPositionRightPanelOff, ref velocity, .15f);
         }
 
         public float getCameraZoomMaximum()

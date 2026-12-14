@@ -1,11 +1,5 @@
-﻿using System;
-using System.Collections;
-using System.Collections.Generic;
-using UnityEngine;
-using UnityEngine.UI;
-using UnityEngine.EventSystems;
+﻿using UnityEngine;
 using UnityEngine.InputSystem;
-using TMPro;
 
 namespace BON
 {
@@ -31,22 +25,62 @@ namespace BON
         public GameObject weaponInventorySlotPrefab;
         public Transform weaponInventorySlotsParent;
         WeaponInventorySlot[] weaponInventorySlots;
-        private GameObject handChoiceDialog;
-        private TextMeshProUGUI handChoiceTitle;
-        private TextMeshProUGUI handChoiceDescription;
-        private Button mainHandChoice;
-        private WeaponItem pendingEquipment;
-        private GameObject previousSelection;
+        private InventoryMenuUI inventoryMenu;
+        public bool IsChoosingHand => inventoryMenu != null && inventoryMenu.IsChoosingEquipmentSlot;
+        public bool IsInterfaceOpen => inventoryMenu != null && inventoryMenu.gameObject.activeSelf;
+
+        // Run before gameplay input, avoiding a frame of movement when opening a page.
+        public void HandleInterfaceInput(bool toggleRecent)
+        {
+            if (inventoryMenu == null) return;
+            var keyboard = Keyboard.current;
+            if (keyboard != null)
+            {
+                if (keyboard.kKey.wasPressedThisFrame) { ToggleInterfacePage(2); return; }
+                if (keyboard.iKey.wasPressedThisFrame) { ToggleInterfacePage(1); return; }
+                if (keyboard.cKey.wasPressedThisFrame)
+                {
+                    if (!IsInterfaceOpen) OpenLeftPanelWindow();
+                    inventoryMenu.SwitchTab(1);
+                    inventoryMenu.SetLoadoutMode(!inventoryMenu.IsLoadout2D);
+                    return;
+                }
+                if (keyboard.jKey.wasPressedThisFrame) { ToggleInterfacePage(0); return; }
+            }
+            if (toggleRecent)
+            {
+                if (IsInterfaceOpen) CloseLeftPanelWindows(); else OpenLeftPanelWindow();
+                return;
+            }
+            if (Gamepad.current != null && Gamepad.current.buttonEast.wasPressedThisFrame)
+            {
+                if (IsChoosingHand) CancelEquipmentHandChoice();
+                else if (IsInterfaceOpen) CloseLeftPanelWindows();
+            }
+        }
+
+        public void ToggleInterfacePage(int tab)
+        {
+            if (IsInterfaceOpen && inventoryMenu.CurrentTab == tab) { CloseLeftPanelWindows(); return; }
+            CancelEquipmentHandChoice();
+            if (!IsInterfaceOpen) OpenLeftPanelWindow();
+            inventoryMenu.SwitchTab(tab);
+        }
 
         private void Start()
         {
-            weaponInventorySlots = weaponInventorySlotsParent.GetComponentsInChildren<WeaponInventorySlot>();
+            weaponInventorySlots = weaponInventorySlotsParent != null
+                ? weaponInventorySlotsParent.GetComponentsInChildren<WeaponInventorySlot>(true) : new WeaponInventorySlot[0];
             equipmentWindowUI.LoadWeaponsOnEquipmentScreen(playerInventory);
+            leftPanel.SetActive(false);
+            inventoryMenu = InventoryMenuUI.Create(this);
+            leftPanel = inventoryMenu.gameObject;
             Cursor.visible = false;
         }
 
         public void UpdateWeaponInventorySlots()
         {
+            if (inventoryMenu != null) { inventoryMenu.Refresh(); return; }
             for (int i = 0; i < weaponInventorySlots.Length; i++)
             {
                 if (i < playerInventory.weaponsInventory.Count)
@@ -68,8 +102,11 @@ namespace BON
 
         public void OpenLeftPanelWindow()
         {
-            leftPanel.SetActive(true);
-            Cursor.visible = true;
+            if (inventoryMenu != null) inventoryMenu.Show();
+            else { leftPanel.SetActive(true); Cursor.visible = true; }
+            var input = playerInventory.GetComponent<InputManager>();
+            if (input != null) input.flag_LeftPanel = true;
+            hudWindow.SetActive(false);
             RefreshEquipmentUI();
         }
 
@@ -82,8 +119,11 @@ namespace BON
         public void CloseLeftPanelWindows()
         {
             CancelEquipmentHandChoice();
-            leftPanel.SetActive(false);
-            Cursor.visible = false;
+            if (inventoryMenu != null) inventoryMenu.Hide();
+            else { leftPanel.SetActive(false); Cursor.visible = false; }
+            var input = playerInventory.GetComponent<InputManager>();
+            if (input != null) { input.flag_LeftPanel = false; input.ClearMenuActionInputs(); }
+            hudWindow.SetActive(true);
         }
 
         public void HighlightEquippedInventorySlots()
@@ -99,47 +139,23 @@ namespace BON
         {
             HighlightEquippedInventorySlots();
             equipmentWindowUI.LoadWeaponsOnEquipmentScreen(playerInventory);
+            if (inventoryMenu != null) inventoryMenu.Refresh();
         }
 
         public void ShowEquipmentHandChoice(WeaponItem weapon)
         {
-            if (weapon == null || !leftPanel.activeInHierarchy) return;
-            if (handChoiceDialog == null) CreateHandChoiceDialog();
-            pendingEquipment = weapon; // Capture the item, not a potentially recycled inventory row.
-            previousSelection = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
-            handChoiceTitle.text = "Equip " + weapon.itemName;
-            handChoiceDescription.text = "Choose a hand. The item currently in that hand will be replaced.";
-            handChoiceDialog.SetActive(true);
-            handChoiceDialog.transform.SetAsLastSibling();
-            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(mainHandChoice.gameObject);
-        }
-
-        private void ConfirmEquipmentHand(bool offHand)
-        {
-            WeaponItem chosen = pendingEquipment;
-            CancelEquipmentHandChoice();
-            if (chosen == null || !leftPanel.activeInHierarchy || !playerInventory.weaponsInventory.Contains(chosen)) return;
-            playerInventory.EquipWeapon(chosen, offHand);
-            RefreshEquipmentUI();
+            // Legacy inventory-slot entry point; no modal is created.
+            if (weapon != null && IsInterfaceOpen) inventoryMenu.RequestEquip(weapon);
         }
 
         public void CancelEquipmentHandChoice()
         {
-            pendingEquipment = null;
-            if (handChoiceDialog == null || !handChoiceDialog.activeSelf) return;
-            handChoiceDialog.SetActive(false);
-            if (EventSystem.current != null)
-                EventSystem.current.SetSelectedGameObject(previousSelection != null && previousSelection.activeInHierarchy ? previousSelection : null);
-            previousSelection = null;
+            if (inventoryMenu != null) inventoryMenu.CancelEquipmentTargets();
         }
 
         private void Update()
         {
-            if (handChoiceDialog == null || !handChoiceDialog.activeSelf) return;
-            if (!leftPanel.activeInHierarchy ||
-                (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) ||
-                (Gamepad.current != null && Gamepad.current.buttonEast.wasPressedThisFrame))
-                CancelEquipmentHandChoice();
+            if (leftPanel != null && !leftPanel.activeInHierarchy && IsChoosingHand) CancelEquipmentHandChoice();
         }
 
         private void OnDisable()
@@ -147,69 +163,9 @@ namespace BON
             CancelEquipmentHandChoice();
         }
 
-        private void CreateHandChoiceDialog()
+        private void OnDestroy()
         {
-            Canvas root = leftPanel.GetComponentInParent<Canvas>().rootCanvas;
-            handChoiceDialog = new GameObject("Equipment Hand Choice", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster), typeof(Image));
-            var overlay = handChoiceDialog.GetComponent<RectTransform>();
-            overlay.SetParent(root.transform, false);
-            overlay.anchorMin = Vector2.zero;
-            overlay.anchorMax = Vector2.one;
-            overlay.offsetMin = overlay.offsetMax = Vector2.zero;
-            var canvas = handChoiceDialog.GetComponent<Canvas>();
-            canvas.overrideSorting = true;
-            canvas.sortingOrder = root.sortingOrder + 100;
-            handChoiceDialog.GetComponent<Image>().color = new Color(0, 0, 0, 0.7f);
-
-            var panel = new GameObject("Panel", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
-            panel.SetParent(overlay, false);
-            panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
-            panel.sizeDelta = new Vector2(420, 320);
-            panel.GetComponent<Image>().color = new Color(0.075f, 0.085f, 0.105f, 1);
-            handChoiceTitle = CreateDialogText(panel, "Title", new Vector2(0, 118), new Vector2(380, 45), 24);
-            handChoiceDescription = CreateDialogText(panel, "Description", new Vector2(0, 65), new Vector2(370, 55), 16);
-            handChoiceDescription.color = new Color(0.75f, 0.78f, 0.82f);
-            mainHandChoice = CreateDialogButton(panel, "Main hand", 7, () => ConfirmEquipmentHand(false));
-            Button offHand = CreateDialogButton(panel, "Off hand", -50, () => ConfirmEquipmentHand(true));
-            Button cancel = CreateDialogButton(panel, "Cancel", -107, CancelEquipmentHandChoice);
-            Button[] buttons = { mainHandChoice, offHand, cancel };
-            for (int i = 0; i < buttons.Length; i++)
-                buttons[i].navigation = new Navigation { mode = Navigation.Mode.Explicit,
-                    selectOnUp = buttons[(i + 2) % 3], selectOnDown = buttons[(i + 1) % 3] };
-            handChoiceDialog.SetActive(false);
-        }
-
-        private static TextMeshProUGUI CreateDialogText(Transform parent, string name, Vector2 position, Vector2 size, float fontSize)
-        {
-            var text = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
-            text.rectTransform.SetParent(parent, false);
-            text.rectTransform.anchorMin = text.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            text.rectTransform.anchoredPosition = position;
-            text.rectTransform.sizeDelta = size;
-            text.fontSize = fontSize;
-            text.alignment = TextAlignmentOptions.Center;
-            text.color = Color.white;
-            text.raycastTarget = false;
-            return text;
-        }
-
-        private static Button CreateDialogButton(Transform parent, string label, float y, UnityEngine.Events.UnityAction action)
-        {
-            var button = new GameObject(label, typeof(RectTransform), typeof(Image), typeof(Button)).GetComponent<Button>();
-            var rect = button.GetComponent<RectTransform>();
-            rect.SetParent(parent, false);
-            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.anchoredPosition = new Vector2(0, y);
-            rect.sizeDelta = new Vector2(365, 45);
-            button.targetGraphic = button.GetComponent<Image>();
-            var colors = button.colors;
-            colors.normalColor = new Color(0.17f, 0.20f, 0.25f);
-            colors.highlightedColor = colors.selectedColor = new Color(0.29f, 0.37f, 0.47f);
-            colors.pressedColor = new Color(0.12f, 0.16f, 0.22f);
-            button.colors = colors;
-            button.onClick.AddListener(action);
-            CreateDialogText(rect, "Label", Vector2.zero, new Vector2(345, 40), 20).text = label;
-            return button;
+            if (inventoryMenu != null) Destroy(inventoryMenu.gameObject);
         }
 
         public void ClearEquippedStatusForItem(WeaponItem item)

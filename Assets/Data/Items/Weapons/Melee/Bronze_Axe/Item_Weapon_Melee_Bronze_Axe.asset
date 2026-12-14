@@ -14,6 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BON.WeaponItem
   itemIcon: {fileID: 21300000, guid: 6398721ede492494993dda65d0bc60f2, type: 3}
   itemName: Bronze Axe
+  inventoryCategory: 0
+  isAmmunition: 0
+  weight: 1
+  description: 
   modelPrefab: {fileID: 8669054837524794634, guid: 375a06a804d9de340bb76a549605eb86, type: 3}
   isUnarmed: 0
   isHeavy: 0

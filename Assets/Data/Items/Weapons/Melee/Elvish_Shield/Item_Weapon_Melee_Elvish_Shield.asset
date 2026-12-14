@@ -14,6 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BON.WeaponItem
   itemIcon: {fileID: 21300000, guid: 181418a9701f578499aac6817c671f5d, type: 3}
   itemName: Elvish Shield
+  inventoryCategory: 0
+  isAmmunition: 0
+  weight: 1
+  description: 
   modelPrefab: {fileID: 3872628841992695290, guid: 8c07e3186db01bd478f3174870f6404c, type: 3}
   isUnarmed: 0
   isHeavy: 0

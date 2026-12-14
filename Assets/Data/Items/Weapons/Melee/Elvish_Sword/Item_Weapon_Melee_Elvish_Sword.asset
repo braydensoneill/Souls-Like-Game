@@ -14,6 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BON.WeaponItem
   itemIcon: {fileID: 21300000, guid: 32699705a62554340bbc16abdddfd12f, type: 3}
   itemName: Elvish Sword
+  inventoryCategory: 0
+  isAmmunition: 0
+  weight: 1
+  description: 
   modelPrefab: {fileID: 83997996056886896, guid: 38af9388557d6dd40b5da6c59921171a, type: 3}
   isUnarmed: 0
   isHeavy: 0

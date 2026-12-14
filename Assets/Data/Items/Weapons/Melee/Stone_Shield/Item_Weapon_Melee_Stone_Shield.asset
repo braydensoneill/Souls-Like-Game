@@ -14,6 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BON.WeaponItem
   itemIcon: {fileID: 21300000, guid: e434e7e0d1e416948aa00cd9ba6ce7e5, type: 3}
   itemName: Stone Shield
+  inventoryCategory: 0
+  isAmmunition: 0
+  weight: 1
+  description: 
   modelPrefab: {fileID: 8435033128964999320, guid: f7c4eac09184d0841a27ac4f257655a4, type: 3}
   isUnarmed: 0
   isHeavy: 0

@@ -14,6 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BON.WeaponItem
   itemIcon: {fileID: 21300000, guid: eafbc7b87fcda0144b326ae1ce64a8c4, type: 3}
   itemName: Steel Shield
+  inventoryCategory: 0
+  isAmmunition: 0
+  weight: 1
+  description: 
   modelPrefab: {fileID: 1737974956237300396, guid: ea3beefc4b9e06645ad31d97d7e850bb, type: 3}
   isUnarmed: 0
   isHeavy: 0

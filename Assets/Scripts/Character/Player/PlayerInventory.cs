@@ -22,7 +22,66 @@ namespace BON
         public int currentRightWeaponIndex;
         public int currentLeftWeaponIndex;
 
-        public List<WeaponItem> weaponsInventory;
+        public List<WeaponItem> weaponsInventory = new List<WeaponItem>();
+        [Header("Other inventory items")]
+        public List<InventoryStack> itemsInventory = new List<InventoryStack>();
+        [Min(0)] public float carryCapacity = 100f;
+        public event System.Action InventoryChanged;
+
+        public void AddItem(Item item, int quantity = 1)
+        {
+            if (item == null || quantity <= 0) return;
+            if (item is WeaponItem weapon && item.MaxStack == 1)
+                for (int i = 0; i < quantity; i++) weaponsInventory.Add(weapon);
+            else InventoryStacks.Add(itemsInventory, item, quantity);
+            InventoryChanged?.Invoke();
+        }
+
+        public List<InventoryStack> GetAllItems()
+        {
+            var result = new List<InventoryStack>();
+            foreach (var weapon in weaponsInventory)
+                if (weapon != null && !weapon.isUnarmed) result.Add(new InventoryStack(weapon));
+            // Equipment is owned even in older scenes where it was not also in the bag.
+            if (rightWeapon != null && !rightWeapon.isUnarmed && !weaponsInventory.Contains(rightWeapon))
+                result.Add(new InventoryStack(rightWeapon));
+            if (leftWeapon != null && !leftWeapon.isUnarmed && leftWeapon != rightWeapon && !weaponsInventory.Contains(leftWeapon))
+                result.Add(new InventoryStack(leftWeapon));
+            foreach (var stack in itemsInventory)
+                if (stack != null && stack.item != null && stack.quantity > 0)
+                    InventoryStacks.Add(result, stack.item, stack.quantity);
+            if (currentSpell != null && !result.Exists(stack => stack.item == currentSpell))
+                result.Add(new InventoryStack(currentSpell));
+            return result;
+        }
+
+        public List<InventoryStack> GetItems(InventoryCategory category) => InventoryStacks.Sorted(GetAllItems(), category);
+        public bool Owns(Item item) => GetAllItems().Exists(stack => stack.item == item);
+        public float CarriedWeight
+        {
+            get
+            {
+                float total = 0;
+                foreach (var stack in GetAllItems()) total += Mathf.Max(0, stack.item.weight) * stack.quantity;
+                return total;
+            }
+        }
+
+        public void EquipSpell(Spell spell)
+        {
+            if (spell == null || !Owns(spell)) return;
+            currentSpell = spell;
+            InventoryChanged?.Invoke();
+        }
+
+        public void UnequipSpell()
+        {
+            if (currentSpell == null) return;
+            var previous = currentSpell;
+            currentSpell = null;
+            if (!Owns(previous)) InventoryStacks.Add(itemsInventory, previous, 1);
+            InventoryChanged?.Invoke();
+        }
 
         public HandEquipment GetHandEquipment(WeaponItem weapon)
         {
@@ -50,7 +109,8 @@ namespace BON
 
         public void UnequipWeapon(WeaponItem weapon)
         {
-            if (weapon == null) return;
+            if (weapon == null || weapon.isUnarmed || (rightWeapon != weapon && leftWeapon != weapon)) return;
+            if (!weaponsInventory.Contains(weapon)) weaponsInventory.Add(weapon);
             if (rightWeapon == weapon) StoreWeapon(unarmedWeapon, false);
             if (leftWeapon == weapon) StoreWeapon(unarmedWeapon, true);
             RefreshEquipmentModels();
@@ -77,8 +137,12 @@ namespace BON
         private void RefreshEquipmentModels()
         {
             // Both inventory references have been resolved before either hand is reloaded.
-            weaponSlotManager.LoadWeaponOnSlot(rightWeapon, false);
-            weaponSlotManager.LoadWeaponOnSlot(leftWeapon, true);
+            if (weaponSlotManager != null)
+            {
+                weaponSlotManager.LoadWeaponOnSlot(rightWeapon, false);
+                weaponSlotManager.LoadWeaponOnSlot(leftWeapon, true);
+            }
+            InventoryChanged?.Invoke();
         }
 
         private void Start()

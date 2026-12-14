@@ -72,7 +72,7 @@ namespace BON
 
             //playerLocomotion.rigidbody.linearVelocity = Vector3.zero; // Stops the player from moving while pickup up an item
             //animatorHandler.PlayTargetAnimation("Pickup", true);    //  Plays the animation of looting the item
-            playerInventory.weaponsInventory.Add(weapon);
+            playerInventory.AddItem(weapon);
 
             playerManager.itemPopUp.GetComponentInChildren<TextMeshProUGUI>().text = weapon.itemName;
             playerManager.itemPopUp.GetComponentInChildren<RawImage>().texture = weapon.itemIcon.texture;

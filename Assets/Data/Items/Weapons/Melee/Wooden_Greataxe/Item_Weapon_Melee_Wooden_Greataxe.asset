@@ -14,6 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BON.WeaponItem
   itemIcon: {fileID: 21300000, guid: 8610672235a9f1f4b89144febda37488, type: 3}
   itemName: Wooden Greataxe
+  inventoryCategory: 0
+  isAmmunition: 0
+  weight: 1
+  description: 
   modelPrefab: {fileID: 6632623583024336548, guid: f2c547d89d7686049808949717e1b23b, type: 3}
   isUnarmed: 0
   isHeavy: 1

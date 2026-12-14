@@ -188,6 +188,11 @@ namespace BON
         #region Player Interactions
         public void CheckForInteractableObject()    // this entire thing will probabably be moved to its own class
         {
+            if (inputManager.flag_LeftPanel)
+            {
+                interactablePopUp.SetActive(false);
+                return;
+            }
             RaycastHit hit;
 
             if (Physics.SphereCast(transform.position, 0.3f, transform.forward, out hit, 1f))

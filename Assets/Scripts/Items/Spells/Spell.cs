@@ -21,6 +21,11 @@ namespace BON
         [Header("Spell Description")]
         [TextArea] public string spellDescription;
 
+        public override string Description => !string.IsNullOrWhiteSpace(description) ? description :
+            !string.IsNullOrWhiteSpace(spellDescription) ? spellDescription : "Placeholder";
+
+        private void OnEnable() { inventoryCategory = InventoryCategory.Magic; }
+
         public virtual void AttemptoCastSpell(PlayerAnimatorHandler playerAnimatorHandler, PlayerStats playerStats)
         {
             Debug.Log("You attempt to cast a spell!");
