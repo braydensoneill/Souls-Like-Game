@@ -9,32 +9,43 @@ namespace BON
             return sprintRequested && sprintSpeed > 0f && horizontalSpeed >= sprintSpeed - 0.05f;
         }
 
-        // X Bot@Standing Jump: trimmed to frames 44..84 at 60 fps (crouch wind-up removed,
-        // physics launches immediately). Hips peak at 64; feet reach the ground near 79.
-        // These are clip-specific, not sprint timings.
-        public const float StandingApex = 20f / 40f;
-        public const float StandingContact = 35f / 40f;
+        // Running and idle now share the upright hop and its pose landmarks.
+        // These never retime the approved sprint jump.
+        public const float StandingApex = 0.4f;
+        public const float StandingContact = 0.95f;
+        public const float RunningApex = StandingApex;
+        public const float RunningContact = StandingContact;
+        public const float RunningSettled = 1f;
 
-        public static float StandingPose(float launchSpeed, float verticalSpeed, float groundProximity)
+        public static bool UseRunningJump(float horizontalSpeed, float walkSpeed)
         {
+            return horizontalSpeed > System.Math.Max(walkSpeed * 1.5f, 0.1f);
+        }
+
+        public static float StandingPose(float launchSpeed, float verticalSpeed, float groundProximity, bool running = false)
+        {
+            float apex = running ? RunningApex : StandingApex;
+            float contact = running ? RunningContact : StandingContact;
             float speed = System.Math.Max(0.01f, launchSpeed);
             if (verticalSpeed >= 0f)
             {
                 float ascent = 1f - System.Math.Min(1f, verticalSpeed / speed);
-                return StandingApex * ascent;
+                return apex * ascent;
             }
             float descent = System.Math.Min(1f, -verticalSpeed / speed);
-            float pose = StandingApex + (StandingContact - StandingApex) * descent;
+            float pose = apex + (contact - apex) * descent;
             // Ease into the reach as the ground approaches, instead of jumping to the
             // contact pose the instant the look-ahead ray finds a surface.
             float reach = Smooth01(groundProximity);
-            return pose + (StandingContact - pose) * reach;
+            return pose + (contact - pose) * reach;
         }
 
-        public static float LandingPose(float contactPose, float elapsed, float duration)
+        public static float LandingPose(float contactPose, float elapsed, float duration, bool running = false)
         {
             float blend = Smooth01(elapsed / System.Math.Max(0.01f, duration));
-            return contactPose + (1f - contactPose) * blend;
+            // Both non-sprint routes finish the same hop's landing frames.
+            float end = running ? RunningSettled : 1f;
+            return contactPose + (end - contactPose) * blend;
         }
 
         public static float RemainingFlightTime(float verticalSpeed, float distanceToGround, float gravity)

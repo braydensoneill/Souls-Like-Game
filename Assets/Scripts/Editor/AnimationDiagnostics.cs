@@ -12,9 +12,29 @@ namespace BON.Editor
     {
         private const string ControllerPath = "Assets/Data/Animations/Controllers and Masks/Controllerss/Humanoid.controller";
 
+        [MenuItem("Tools/Combat/Validate Player Startup")]
+        public static void ValidatePlayerStartup()
+        {
+            var players = UnityEngine.Object.FindObjectsByType<PlayerManager>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            if (players.Length == 0) throw new InvalidOperationException("Open a scene containing the player first.");
+            foreach (var player in players)
+            {
+                var input = player.GetComponent<InputManager>();
+                var motor = player.GetComponent<PlayerLocomotion>();
+                if (!player.enabled || input == null || !input.enabled || motor == null || !motor.enabled)
+                    throw new InvalidOperationException("Player startup requires enabled PlayerManager, InputManager and PlayerLocomotion components. " +
+                        "A disabled manager leaves gravity active without ground correction; check scene prefab overrides.");
+                if (Application.isPlaying && (motor.myTransform == null || motor.playerAnimatorHandler == null || motor.playerAnimatorHandler.animator == null))
+                    throw new InvalidOperationException("Player startup has not initialized its locomotion/Animator references yet.");
+            }
+            Debug.Log("Player startup audit passed: active player controllers and input are enabled.");
+        }
+
         [MenuItem("Tools/Combat/Validate Animation Setup")]
         public static void ValidateSetup()
         {
+            if (UnityEngine.Object.FindAnyObjectByType<PlayerManager>() != null)
+                ValidatePlayerStartup();
             var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
             if (controller == null) throw new InvalidOperationException("Humanoid controller not found.");
             int failures = 0;
@@ -65,7 +85,12 @@ namespace BON.Editor
                 var close = events.FirstOrDefault(e => e.functionName == "CloseDamageCollider");
                 check(open != null && close != null && close.time > open.time, state.name + " has an invalid hit window.");
                 if (events.Length > 0)
-                    check(clip.length * 0.08f < events.Min(e => e.time), state.name + " default start trim skips an event.");
+                {
+                    float firstEvent = events.Min(e => e.time);
+                    float trim = AttackAnimationRules.TrimStartSeconds(0.15f, clip.length, firstEvent, clip.frameRate, 0.07f, 1.5f);
+                    check(trim < firstEvent, state.name + " default start trim skips an event.");
+                    check((firstEvent - trim) / 1.5f >= 0.07f, state.name + " hits before its entry blend completes.");
+                }
             }
             string[] presentationLayers = { "Relaxed Locomotion", "Ready Arms", "Equipment Right", "Equipment Left" };
             int overrideIndex = Array.FindIndex(controller.layers, l => l.name == "Override");
@@ -107,8 +132,130 @@ namespace BON.Editor
                     else check(clip.isLooping, clip.name + " must be a looping ready pose.");
                 }
             }
+            int legsIndex = Array.FindIndex(controller.layers, l => l.name == "Attack Locomotion");
+            check(legsIndex < 0, "Planted attacks must not have a walking-leg override layer.");
+            check(controller.layers[overrideIndex].avatarMask == null, "Attacks, jumps and rolls must remain full-body.");
+            foreach (string guardName in new[] { "Guard Right", "Guard Left", "Guard Two-Handed" })
+            {
+                int guardIndex = Array.FindIndex(controller.layers, l => l.name == guardName);
+                check(guardIndex >= 0 && guardIndex < overrideIndex, guardName + " must be below full-body actions.");
+                if (guardIndex < 0) continue;
+                var guard = controller.layers[guardIndex];
+                check(guard.avatarMask != null && guard.defaultWeight == 0f, guardName + " must be a masked player-only overlay.");
+                foreach (var entry in guard.stateMachine.states)
+                {
+                    var guardClip = entry.state.motion as AnimationClip;
+                    check(guardClip != null && guardClip.isHumanMotion && AnimationUtility.GetAnimationEvents(guardClip).Length == 0,
+                        guardName + " must use a humanoid guard clip without gameplay events.");
+                }
+            }
+            int chargeIndex = Array.FindIndex(controller.layers, l => l.name == "Heavy Charge");
+            check(chargeIndex >= 0 && chargeIndex < overrideIndex, "Charge preview must stay below full-body actions.");
+            if (chargeIndex >= 0)
+            {
+                var charge = controller.layers[chargeIndex];
+                check(charge.defaultWeight == 0f && charge.avatarMask != null, "Charge preview must be masked and player opt-in.");
+                foreach (var entry in charge.stateMachine.states)
+                {
+                    var preview = entry.state.motion as AnimationClip;
+                    check(preview != null && AnimationUtility.GetAnimationEvents(preview).Length == 0,
+                        "Charge preview must never fire damage/stamina/combo events.");
+                    check(preview != null && preview.name == ChargeAnimationRules.PreviewClipName,
+                        "Charge preview must use the light attack anticipation, not the heavy wind-up.");
+                    if (preview != null)
+                    {
+                        var source = actions.Select(s => s.state).First(s => s.name == ChargeAnimationRules.PreviewSourceAttackName).motion as AnimationClip;
+                        foreach (string muscle in new[] { "Right Arm Down-Up", "Right Arm Front-Back", "Spine Front-Back" })
+                        {
+                            var binding = EditorCurveBinding.FloatCurve("", typeof(Animator), muscle);
+                            var expected = AnimationUtility.GetEditorCurve(source, binding);
+                            var actual = AnimationUtility.GetEditorCurve(preview, binding);
+                            check(expected != null && actual != null &&
+                                Mathf.Abs(expected.Evaluate(ChargeAnimationRules.ReadyPoseSeconds) - actual.Evaluate(ChargeAnimationRules.ReadyPoseSeconds)) < 0.0001f,
+                                "Charge preview does not match the light attack's " + muscle + " curve.");
+                        }
+                    }
+                    check(entry.state.timeParameterActive && entry.state.timeParameter == "ChargePoseTime",
+                        "Charge pose must follow the hold timer, not play through the swing.");
+                }
+            }
+            foreach (string name in new[] { "Jump_Standing", "Airborne_Standing", "Jump_Running", "Airborne_Running" })
+            {
+                var state = actions.Select(s => s.state).FirstOrDefault(s => s.name == name);
+                check(state != null, "Missing non-sprint jump state " + name);
+                if (state == null) continue;
+                var clip = state.motion as AnimationClip;
+                check(clip != null && clip.isHumanMotion && !clip.isLooping, name + " needs a non-looping humanoid motion.");
+                check(state.timeParameterActive && state.timeParameter == "StandingAirTime", name + " must follow jump physics.");
+                if (clip == null) continue;
+                var settings = AnimationUtility.GetAnimationClipSettings(clip);
+                check(!settings.loopBlendPositionY && settings.keepOriginalPositionY,
+                    name + " must not add authored vertical root travel on top of the physics jump.");
+                if (name.EndsWith("_Running"))
+                    check(state.motion == actions.First(s => s.state.name == name.Replace("_Running", "_Standing")).state.motion,
+                        name + " must use the same motion as the idle jump.");
+            }
             if (failures > 0) throw new InvalidOperationException($"Animation audit: {failures} errors. See Console.");
             Debug.Log("Animation audit passed: imported motions, speed bands, attack events and speed parameters. Visual foot contact still requires Play Mode.", controller);
+        }
+
+        [MenuItem("Tools/Combat/Validate Running Jump Displacement")]
+        public static void ValidateRunningJumpDisplacement()
+        {
+            if (Application.isPlaying) throw new InvalidOperationException("Run the displacement audit outside Play Mode.");
+            var player = UnityEngine.Object.FindAnyObjectByType<PlayerManager>();
+            if (player == null) throw new InvalidOperationException("Open a scene containing the player first.");
+            var source = player.GetComponentInChildren<Animator>();
+            var clone = UnityEngine.Object.Instantiate(source.gameObject);
+            clone.hideFlags = HideFlags.HideAndDontSave;
+            try
+            {
+                // Evaluate the real controller/clip on a disposable rig, without gameplay
+                // scripts or root-motion application. NEVER recenter hips between samples:
+                // that would hide exactly the mesh-versus-capsule drift this test detects.
+                foreach (var script in clone.GetComponentsInChildren<MonoBehaviour>())
+                    UnityEngine.Object.DestroyImmediate(script);
+                var animator = clone.GetComponent<Animator>();
+                animator.enabled = true;
+                animator.fireEvents = false;
+                animator.applyRootMotion = false;
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                animator.Rebind();
+                int layer = animator.GetLayerIndex("Override");
+                for (int i = 1; i < animator.layerCount; i++) animator.SetLayerWeight(i, i == layer ? 1f : 0f);
+                var hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+                foreach (string state in new[] { "Jump_Running", "Airborne_Running" })
+                foreach (bool mirror in new[] { false, true })
+                {
+                    animator.SetBool("isInteracting", true);
+                    animator.SetBool("isAirborne", true);
+                    animator.SetBool("AirMirror", mirror);
+                    Vector3 min = Vector3.one * float.MaxValue, max = Vector3.one * float.MinValue;
+                    Action sample = () =>
+                    {
+                        Vector3 position = animator.transform.InverseTransformPoint(hips.position);
+                        min = Vector3.Min(min, position);
+                        max = Vector3.Max(max, position);
+                    };
+                    for (int frame = 0; frame <= 30; frame++)
+                    {
+                        animator.SetFloat("StandingAirTime", frame / 30f);
+                        animator.Play("Override." + state, layer, 0f);
+                        animator.Update(0f);
+                        sample();
+                    }
+                    animator.SetBool("isInteracting", false);
+                    animator.SetBool("isAirborne", false);
+                    animator.CrossFadeInFixedTime("Override.Empty", 0.16f, layer);
+                    for (int frame = 0; frame < 12; frame++) { animator.Update(0.02f); sample(); }
+                    Vector3 span = max - min;
+                    float excursion = new Vector2(span.x, span.z).magnitude;
+                    if (excursion > 0.35f)
+                        throw new InvalidOperationException($"{state}, mirror={mirror}: mesh moves {excursion:F3}m relative to its root during jump/landing.");
+                    Debug.Log($"Jump displacement audit passed: {state}, mirror={mirror}, planar excursion={excursion:F3}m.");
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(clone); }
         }
 
         [MenuItem("Tools/Combat/Log Live Player Animation")]

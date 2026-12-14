@@ -63,7 +63,10 @@ class AnimationContracts(unittest.TestCase):
             clip = Path(str(self.meta[guid])[:-5]).read_text()
             length = float(re.search(r"m_StopTime: ([\d.]+)", clip)[1])
             events = {name: float(t) for t, name in re.findall(r"- time: ([\d.]+)\n\s+functionName: (\w+)", clip)}
-            self.assertLess(length * 0.08, min(events.values()))
+            frame_rate = float(re.search(r"m_SampleRate: ([\d.]+)", clip)[1])
+            trim = min(length * 0.15, max(0, min(events.values()) - (0.07 * 1.5 + 1 / frame_rate)))
+            self.assertLess(trim, min(events.values()))
+            self.assertGreaterEqual((min(events.values()) - trim) / 1.5, 0.07)
             self.assertLess(events["OpenDamageCollider"], events["CloseDamageCollider"])
             cost = next(t for name, t in events.items() if name.startswith("DrainStamina"))
             self.assertLess(cost, events["CloseDamageCollider"])
@@ -95,26 +98,37 @@ class AnimationContracts(unittest.TestCase):
     def test_melee_movement_has_one_owner_and_preserves_other_action_locks(self):
         motor = (ASSETS / "Scripts/Character/Player/PlayerLocomotion.cs").read_text()
         movement = motor.split("public void HandleMovement(float delta)")[1].split("public void UpdateLocomotionAnimation()")[0]
-        self.assertIn('if (playerManager.isAirborne ||', movement)
-        self.assertIn('(playerAnimatorHandler.animator.GetBool("isInteracting") && !playerAttacker.IsAttacking)', movement)
+        self.assertIn('if (playerManager.isAirborne)', movement)
+        self.assertRegex(movement, r'if \(playerAttacker.IsAttacking\)\s*\{\s*StopForAttack\(\);\s*return;')
+        self.assertIn('if (playerAnimatorHandler.animator.GetBool("isInteracting"))', movement)
+        self.assertLess(movement.index('if (playerManager.isAirborne)'), movement.index('if (playerAttacker.IsAttacking)'))
         self.assertIn('if (playerStats.isDead)', movement)
         self.assertIn('GetMovementInput().normalized * GetGroundSpeed()', movement)
         self.assertIn('Vector3.ProjectOnPlane(moveDirection, _normalVector)', movement)
         handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
         root = handler.split("private void OnAnimatorMove()")[1]
-        self.assertRegex(root, r"if \(playerAttacker != null && playerAttacker.IsAttacking\)\s+return;")
+        self.assertRegex(root, r"if \(playerAttacker != null && playerAttacker.IsAttacking\)\s*\{\s*playerLocomotion.StopForAttack\(\);\s*return;")
         self.assertLess(root.index("playerAttacker.IsAttacking"), root.index("animator.deltaPosition"))
-        self.assertIn('playerLocomotion.landingCarryVelocity', root)
+        self.assertIn('playerLocomotion.GetActionRootMotionVelocity(_deltaPosition, _delta)', root)
         self.assertIn('playerLocomotion.rigidbody.linearVelocity = _velocity', root)
 
-    def test_attack_slowdown_is_tunable_and_never_uses_sprint_speed(self):
+    def test_attacks_stop_immediately_and_trim_only_safe_phases(self):
         attacker = (ASSETS / "Scripts/Character/Player/PlayerAttacker.cs").read_text()
-        light = float(re.search(r"_lightAttackMovementMultiplier = ([\d.]+)f", attacker)[1])
-        heavy = float(re.search(r"_heavyAttackMovementMultiplier = ([\d.]+)f", attacker)[1])
-        self.assertEqual(light, 0.5)
-        self.assertEqual(heavy, 0.35)
-        self.assertIn('Mathf.Clamp(_isHeavyAttack ? _heavyAttackMovementMultiplier : _lightAttackMovementMultiplier, 0.1f, 1f)', attacker)
-        self.assertRegex(attacker, r"MovementSpeedMultiplier => IsAttacking\s+\?.*?\s+: 1f;")
+        self.assertNotIn('MovementSpeedMultiplier', attacker)
+        self.assertIn('AttackAnimationRules.TrimStartSeconds', attacker)
+        self.assertIn('_activeSpeed = 1f;', attacker)
+        self.assertIn('_attackStartTrim = 0.15f;', attacker)
+        self.assertIn('_windupSpeed = 1.5f;', attacker)
+        self.assertIn('_moveCancelDelay = 0.08f;', attacker)
+        self.assertIn('_heavyMoveCancelDelay = 0.14f;', attacker)
+        play = attacker.split('private void PlayAttack(')[1].split('private bool IsAttackStateCurrent()')[0]
+        self.assertLess(play.index('playerLocomotion.StopForAttack();'), play.index('_animator.CrossFadeInFixedTime'))
+        self.assertIn('trimSeconds / windupSpeed', play)
+        self.assertLess(play.index('_animator.SetFloat(AttackSpeed, windupSpeed)'), play.index('_animator.CrossFadeInFixedTime'))
+        track = attacker.split('private void TrackAttack()')[1].split('private void OnDisable()')[0]
+        self.assertIn('CanDodgeCancel && !HasBufferedAttack', track)
+        self.assertIn('Time.time - _recoveryStartedAt >= recovery', track)
+        self.assertIn('PlayTargetAnimation("Empty", false, true, RecoveryBlendOut)', track)
         self.assertIn('bool isHeavy = false)', attacker)
         self.assertIn('_isHeavyAttack = isHeavy;', attacker)
         self.assertIn('PlayAttack(weapon.OH_Heavy_Attack_01, weapon, false, true)', attacker)
@@ -122,12 +136,26 @@ class AnimationContracts(unittest.TestCase):
         sprint = motor.split('private bool WantsSprint =>')[1].split(';')[0]
         self.assertIn('!playerAttacker.IsAttacking', sprint)
         speed = motor.split('private float GetGroundSpeed()')[1].split('public void EnterStrafeMode()')[0]
-        self.assertIn('return speed * playerAttacker.MovementSpeedMultiplier;', speed)
+        self.assertIn('return speed;', speed)
         self.assertIn('_walkSpeed * (amount / 0.5f)', speed)
+        stop = motor.split('public void StopForAttack()')[1].split('public void HandleMovement')[0]
+        self.assertIn('playerManager.isGrounded && !playerManager.isAirborne ? 0f : velocity.y', stop)
+        self.assertIn('new Vector3(0f, verticalVelocity, 0f)', stop)
+        self.assertIn('moveDirection = Vector3.zero;', stop)
+        self.assertIn('landingCarryVelocity = Vector3.zero;', stop)
+        self.assertIn('playerManager.isSprinting = false;', stop)
+        falling = motor.split('public void HandleFalling(')[1].split('private void BecomeAirborne()')[0]
+        self.assertIn('bool groundedAttack = _groundFound && playerAttacker.IsAttacking;', falling)
+        self.assertIn('if(_justLanded || groundedAttack)', falling)
+        self.assertIn('if (groundedAttack) StopForAttack();', falling)
         animation = motor.split('public void UpdateLocomotionAnimation()')[1].split('private bool IsBuffered')[0]
-        self.assertIn('local *= playerAttacker.MovementSpeedMultiplier;', animation)
+        self.assertNotIn('local *= playerAttacker.MovementSpeedMultiplier;', animation)
+        self.assertIn('float speed = GetGroundSpeed();', animation)
+        self.assertIn('Mathf.InverseLerp(_walkSpeed, _movementSpeed, speed)', animation)
+        self.assertIn('local = local.normalized * gait;', animation)
+        self.assertNotIn('UpdateAttackLocomotion', animation)
         rotation = motor.split('public void HandleRotation(float _delta)')[1].split('private Vector3 GetCameraForward()')[0]
-        self.assertIn('!playerAttacker.IsAttacking))', rotation)
+        self.assertIn('!playerAnimatorHandler.animator.GetBool("canRotate") && !playerAttacker.IsAttacking)', rotation)
         self.assertIn('_animator.SetBool("canRotate", true);', attacker)
         handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
         stop_rotation = handler.split('public override void StopRotation(AnimationEvent evt)')[1].split('public void EnableCombo')[0]
@@ -150,6 +178,120 @@ class AnimationContracts(unittest.TestCase):
         play = handler.split('public override void PlayTargetAnimation(')[1].split('public bool IsRightFootPlanted()')[0]
         self.assertIn('playerAttacker.EndAttack()', play)
 
+    def test_roll_direction_is_captured_and_owned_through_execution(self):
+        motor = (ASSETS / "Scripts/Character/Player/PlayerLocomotion.cs").read_text()
+        capture = motor.split('private Vector3 CaptureRollDirection')[1].split('private void BufferLandingRoll')[0]
+        self.assertIn('Vector3 direction = GetMovementInput();', capture)
+        self.assertIn('_rollDirectionDeadZone * _rollDirectionDeadZone', capture)
+        self.assertIn('return hasInput ? direction.normalized : GetCameraForward();', capture)
+        roll = motor.split('public void HandleRollingAndSprinting')[1].split('public void HandleFalling')[0]
+        self.assertIn('_bufferedRollDirection = CaptureRollDirection(out _);', roll)
+        self.assertIn('StartRoll(_bufferedRollDirection, rollStaminaCost, Vector3.zero, 0.1f);', roll)
+        self.assertNotIn('cameraObject.forward * inputManager.vertical', roll)
+        start = motor.split('private void StartRoll(')[1].split('public Vector3 GetActionRootMotionVelocity')[0]
+        self.assertLess(start.index('rigidbody.linearVelocity ='), start.index('PlayTargetAnimation("Roll"'))
+        self.assertLess(start.index('FaceActionDirection(_activeRollDirection);'), start.index('PlayTargetAnimation("Roll"'))
+        facing = motor.split('private void FaceActionDirection')[1].split('private void StartRoll')[0]
+        self.assertIn('rigidbody.rotation = facing;', facing)
+        self.assertIn('myTransform.rotation = facing;', facing)
+        motion = motor.split('public Vector3 GetActionRootMotionVelocity')[1].split('public void HandleRollingAndSprinting')[0]
+        self.assertIn('_activeRollDirection * (planar.magnitude / delta)', motion)
+        self.assertIn('return velocity + landingCarryVelocity;', motion)
+        landing = motor.split('private bool TryLandingRoll')[1].split('public void InterruptLandingRecovery')[0]
+        self.assertIn('_landingRollHasInput ? _landingRollDirection', landing)
+        self.assertIn('Mathf.Max(0f, Vector3.Dot(horizontal, direction))', landing)
+        handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
+        self.assertIn('if (targetAnim != "Roll" && playerLocomotion != null) playerLocomotion.EndRollMotion();', handler)
+
+    def test_buffered_jumps_capture_direction_and_align_before_animation(self):
+        motor = (ASSETS / "Scripts/Character/Player/PlayerLocomotion.cs").read_text()
+        jump = motor.split('public void HandleJumping()')[1]
+        self.assertIn('_bufferedJumpDirection = CaptureRollDirection(out _bufferedJumpHasInput);', jump)
+        self.assertIn('_bufferedJumpSpeed = GetGroundSpeed();', jump)
+        self.assertIn('_bufferedJumpDirection * _bufferedJumpSpeed', jump)
+        self.assertIn(': Vector3.ProjectOnPlane(rigidbody.linearVelocity, Vector3.up)', jump)
+        self.assertIn('Vector3 _jumpVelocity = horizontalVelocity;', jump)
+        self.assertLess(jump.index('FaceActionDirection(horizontalVelocity);'), jump.index('playerAnimatorHandler.PlayJump('))
+        self.assertNotIn('cameraObject.forward * inputManager.vertical', jump)
+        self.assertIn('_bufferedSprintJump = JumpAnimationRules.UseSprintJump(WantsSprint, currentSpeed, _sprintSpeed);', jump)
+        clear = motor.split('public void ClearBufferedJump()')[1].split('public void ClearBufferedMovementActions')[0]
+        self.assertIn('_bufferedJumpHasInput = _bufferedSprintJump = false;', clear)
+
+    def test_jump_roll_alias_is_limited_to_hard_landing_recovery(self):
+        motor = (ASSETS / "Scripts/Character/Player/PlayerLocomotion.cs").read_text()
+        recovery = motor.split('public void HandleLandingRecovery(float delta)')[1].split('public bool GetStumblePose')[0]
+        alias = recovery.index('(inputManager.flag_Roll || inputManager.input_Jump)')
+        self.assertLess(recovery.index('if (!_isLanding)'), alias)
+        self.assertIn('_landElapsed <= _landingRollLateGrace', recovery)
+        self.assertIn('_isLanding && (playerStats.isDead || playerManager.isAirborne)', recovery)
+        self.assertIn('inputManager.input_Jump = false;', recovery)
+        self.assertIn('_jumpBufferedAt = float.NegativeInfinity;', recovery)
+        self.assertIn('_rollBufferedAt = _jumpBufferedAt = float.NegativeInfinity;', recovery)
+        self.assertIn('TryLandingRoll(_landingImpactVelocity)', recovery)
+        jumping = motor.split('public void HandleJumping()')[1]
+        self.assertNotIn('TryLandingRoll', jumping)
+        self.assertNotIn('_landingRollRequestTime', jumping)
+        rolling = motor.split('public void HandleRollingAndSprinting(float delta)')[1].split('public void HandleFalling')[0]
+        self.assertNotIn('inputManager.input_Jump', rolling)
+        manager = (ASSETS / "Scripts/Character/Player/PlayerManager.cs").read_text()
+        self.assertLess(manager.index('HandleLandingRecovery(delta);'), manager.index('HandleJumping();'))
+        handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
+        play = handler.split('public override void PlayTargetAnimation(')[1].split('public bool IsRightFootPlanted')[0]
+        self.assertIn('if (targetAnim != "Land" && playerLocomotion != null)', play)
+        self.assertIn('playerLocomotion.InterruptLandingRecovery();', play)
+
+    def test_air_rotation_is_free_and_decoupled_from_momentum(self):
+        motor = (ASSETS / "Scripts/Character/Player/PlayerLocomotion.cs").read_text()
+        rotation = motor.split('public void HandleRotation(float _delta)')[1].split('private Vector3 GetCameraForward()')[0]
+        # Airborne turning is handled before (and therefore regardless of) the grounded action lock.
+        self.assertLess(rotation.index('if (playerManager.isAirborne)'), rotation.index('GetBool("canRotate")'))
+        self.assertIn('_airRotationSpeed', rotation)
+        air = motor.split('private void HandleAirControl(float delta)')[1].split('private void BeginLanding')[0]
+        # Momentum must never depend on facing: no transform-forward reads or rotation writes in air control.
+        self.assertNotIn('myTransform.forward', air)
+        self.assertNotIn('myTransform.rotation', air)
+        self.assertIn('Physics.Raycast(_probeOrigin, _input.normalized', air)
+        self.assertIn('HandleAirControl(delta);', motor)
+
+    def test_combat_buttons_route_by_intent_and_block_jump_rolls(self):
+        source = (ASSETS / "Scripts/Input/InputManager.cs").read_text()
+        weapon = source.split('private void HandleWeaponInput(float _delta)')[1].split('private void HandleQuickSlotInput')[0]
+        self.assertIn('ResolveAttackHand(rightKind, leftKind)', weapon)
+        self.assertIn('ResolveBlock(rightKind, leftKind, input_LB)', weapon)
+        self.assertIn('if (hand == AttackHand.Left) playerAttacker.HandleLBAction(timer_RB_Input);', weapon)
+        self.assertNotIn('timer_LB_Input +=', source)
+        self.assertNotIn('HandleWeaponSpecial', weapon)
+        self.assertIn('if (input_Jump && block != BlockingHand.None)', weapon)
+        self.assertIn('playerLocomotion.ClearBufferedJump();', weapon)
+        self.assertIn('_attackInputWeapon != weapon || _attackInputHand != hand', weapon)
+        self.assertIn('_discardAttackUntilRelease', weapon)
+        sprint = source.split('private void HandleSprintInput()')[1].split('private void ResetAttackInput')[0]
+        self.assertNotIn('flag_Roll = true', sprint)
+        self.assertNotIn('timer_Roll_Input +=', source)
+        self.assertNotIn('timer_Roll_Input <', source)
+        motor = (ASSETS / "Scripts/Character/Player/PlayerLocomotion.cs").read_text()
+        roll = motor.split('public void HandleRollingAndSprinting')[1].split('public void HandleFalling')[0]
+        self.assertIn('StartRoll(_bufferedRollDirection, rollStaminaCost, Vector3.zero, 0.1f);', roll)
+        self.assertNotIn('PlayTargetAnimation("Backstep"', roll)
+
+    def test_multi_hand_guards_are_independent_and_below_full_body_actions(self):
+        layers = self.blocks["9100000"].split("  m_AnimatorLayers:")[1].split("  - serializedVersion: 5")[1:]
+        names = [re.search(r"m_Name: (.*)", layer)[1] for layer in layers]
+        for name, expected_parts in (("Guard Right", [6, 8, 12]), ("Guard Left", [5, 7, 11]),
+                                     ("Guard Two-Handed", [5, 6, 7, 8, 11, 12])):
+            layer = layers[names.index(name)]
+            self.assertLess(names.index(name), names.index("Equipment Right"))
+            self.assertGreater(names.index(name), names.index("Ready Arms"))
+            self.assertIn("m_DefaultWeight: 0", layer)
+            guid = re.search(r"m_Mask: \{fileID: 31900000, guid: (\w+)", layer)[1]
+            mask = Path(str(self.meta[guid])[:-5]).read_text()
+            raw = bytes.fromhex(re.search(r"m_Mask: ([0-9a-fA-F]+)", mask)[1])
+            self.assertEqual([i // 4 for i in range(0, len(raw), 4) if int.from_bytes(raw[i:i + 4], "little")], expected_parts)
+        attacker = (ASSETS / "Scripts/Character/Player/PlayerAttacker.cs").read_text()
+        self.assertIn('hand == BlockingHand.Right || hand == BlockingHand.Both', attacker)
+        self.assertIn('hand == BlockingHand.Left || hand == BlockingHand.Both', attacker)
+        self.assertIn('bool twoHanded = hand == BlockingHand.TwoHanded;', attacker)
+
     def test_held_combat_prevents_sprint_override(self):
         source = (ASSETS / "Scripts/Character/Player/PlayerLocomotion.cs").read_text()
         self.assertIn("isStrafing => _combatInputHeld ||", source)
@@ -171,7 +313,7 @@ class AnimationContracts(unittest.TestCase):
         inventory = (ASSETS / "Scripts/Character/Player/PlayerInventory.cs").read_text()
         self.assertIn("weapon == null || weapon.isUnarmed || weapon == unarmedWeapon", inventory)
         source = (ASSETS / "Scripts/Input/InputManager.cs").read_text()
-        self.assertIn("playerAttacker.SetBlockingHand(block);", source)
+        self.assertIn("playerAttacker.SetBlockingHand(attackHeld || attackReleased ? BlockingHand.None : block);", source)
         self.assertIn("playerAttacker.SetBlockingHand(BlockingHand.None);", source)
         self.assertIn("playerLocomotion.ClearCombatInputHold();", source)
 
@@ -197,6 +339,30 @@ class AnimationContracts(unittest.TestCase):
             if name == "Equipment Left": self.assertEqual([i for i,v in enumerate(parts) if v], [5,7,11])
         self.assertLess(names.index("Ready Arms"), names.index("Upper Body"))
         self.assertLess(names.index("Upper Body"), names.index("Equipment Right"))
+
+    def test_two_handed_weapons_use_a_synced_two_handed_gait(self):
+        layers = self.blocks["9100000"].split("  m_AnimatorLayers:")[1].split("  - serializedVersion: 5")[1:]
+        names = [re.search(r"m_Name: (.*)", layer)[1] for layer in layers]
+        layer = layers[names.index("Two-Handed Locomotion")]
+        self.assertIn("m_DefaultWeight: 0", layer)  # Enemies sharing the controller are unaffected.
+        self.assertIn("m_SyncedLayerIndex: 0", layer)  # Same footfall timing as the base gait.
+        self.assertIn("m_SyncedLayerAffectsTiming: 0", layer)
+        self.assertNotIn("m_Motions: []", layer)  # Synced layers need explicit motions.
+        self.assertLess(names.index("Two-Handed Locomotion"), names.index("Relaxed Locomotion"))
+        self.assertLess(names.index("Two-Handed Locomotion"), names.index("Ready Arms"))
+        tree_id = re.search(r"m_Motion: \{fileID: (-?\d+)\}", layer.split("m_Motions:")[1])[1]
+        tree = self.blocks[tree_id]
+        self.assertIn("m_Name: Two-Handed Blend Tree", tree)
+        base_positions = re.findall(r"m_Position: \{x: ([-\d.]+), y: ([-\d.]+)\}", self.tree)
+        self.assertEqual(re.findall(r"m_Position: \{x: ([-\d.]+), y: ([-\d.]+)\}", tree), base_positions)
+        meta = self.meta["10bf55ddc5b1f20408e7fa0a8e93ae40"].read_text()
+        for file_id in re.findall(r"m_Motion: \{fileID: (-?\d+), guid: 10bf55ddc5b1f20408e7fa0a8e93ae40", tree):
+            name = re.search(r"74: " + file_id + r"\n\s+second: (\w+)", meta)[1]
+            self.assertTrue(name.startswith("Core_TH_"), name)
+        self.assertEqual(len(re.findall(r"guid: 10bf55ddc5b1f20408e7fa0a8e93ae40", tree)), 17)
+        slots = (ASSETS / "Scripts/Character/Player/PlayerWeaponSlotManager.cs").read_text()
+        self.assertIn('animator.GetLayerIndex("Two-Handed Locomotion")', slots)
+        self.assertIn("twoHanded && HasVisibleModel(right) && !relaxed ? 1f : 0f", slots)
 
     def test_ready_arms_use_weapon_idles_not_guard_loops(self):
         states = re.findall(r"m_State: \{fileID: (-?\d+)\}", self.blocks["8100000000000400"])
@@ -332,7 +498,13 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn("m_Name: Jump_Standing", takeoff)
         self.assertIn("m_Name: Airborne_Standing", airborne)
         for state in (takeoff, airborne):
-            self.assertIn("fileID: -203655887218126122, guid: 01d5dddad426edf42a67797ced35d495", state)
+            guid = re.search(r"m_Motion: \{fileID: 7400000, guid: (\w+)", state)[1]
+            clip = Path(str(self.meta[guid])[:-5]).read_text()
+            self.assertIn("m_Name: Upright Hop", clip)
+            self.assertIn("m_LoopTime: 0", clip)
+            self.assertIn("m_LoopBlendPositionY: 0", clip)
+            self.assertIn("m_KeepOriginalPositionY: 1", clip)
+            self.assertIn("attribute: Left Upper Leg", clip)  # Real humanoid curves.
             self.assertIn("m_MirrorParameterActive: 0", state)
             self.assertIn("m_Mirror: 0", state)
             self.assertIn("m_TimeParameterActive: 1", state)
@@ -340,14 +512,118 @@ class AnimationContracts(unittest.TestCase):
         self.assertNotIn("8100000000000510", self.blocks)  # No timed takeoff-to-pose snap.
         self.assertIn("m_DstState: {fileID: 8100000000000502}", self.blocks["8100000000000511"])
         self.assertIn("m_DstState: {fileID: 8100000000000501}", self.blocks["8100000000000512"])
-        meta = self.meta["01d5dddad426edf42a67797ced35d495"].read_text()
-        self.assertIn("animationType: 3", meta)  # Humanoid, not a Generic transform clip.
-        clip = next(b for b in meta.split("    - serializedVersion: 16") if "name: mixamo.com\n" in b)
-        self.assertIn("firstFrame: 44", clip)
-        self.assertIn("lastFrame: 84", clip)
-        self.assertIn("loopTime: 0", clip)
-        self.assertIn("loopBlendPositionY: 0", clip)
-        self.assertIn("keepOriginalPositionY: 1", clip)
+
+    def test_running_jump_uses_idle_motion_and_returns_from_its_own_fall(self):
+        states = {re.search(r"m_Name: (.*)", state)[1]: state for state in self.states}
+        for name in ("Jump_Running", "Airborne_Running"):
+            state = states[name]
+            self.assertIn("m_TimeParameter: StandingAirTime", state)
+            self.assertIn("m_TimeParameterActive: 1", state)
+            self.assertIn("m_MirrorParameter: AirMirror", state)
+            self.assertIn("m_MirrorParameterActive: 0", state)
+            guid = re.search(r"m_Motion: \{fileID: 7400000, guid: (\w+)", state)[1]
+            idle_guid = re.search(r"m_Motion: \{fileID: 7400000, guid: (\w+)", states[name.replace("_Running", "_Standing")])[1]
+            self.assertEqual(guid, idle_guid)
+            clip = Path(str(self.meta[guid])[:-5]).read_text()
+            self.assertIn("m_Name: Upright Hop\n", clip)
+            self.assertIn("m_LoopTime: 0", clip)
+            self.assertIn("m_LoopBlendPositionY: 0", clip)
+            self.assertIn("m_KeepOriginalPositionY: 1", clip)
+        fall = states["Fall_Running"]
+        transition_id = re.search(r"m_Transitions:\n\s+- \{fileID: (-?\d+)\}", fall)[1]
+        destination = re.search(r"m_DstState: \{fileID: (-?\d+)\}", self.blocks[transition_id])[1]
+        self.assertIn("m_Name: Airborne_Running", self.blocks[destination])
+        handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
+        self.assertIn('_runningJump = running;', handler)
+        self.assertIn('targetAnim != "Jump_Standing" && targetAnim != "Jump_Running"', handler)
+        self.assertIn('Mathf.Lerp(1f, 0.8f, intensity)', handler)
+        extent = handler.split("public void UpdateStandingJumpExtent")[1].split("private void SetJumpArmWeight")[0]
+        self.assertNotIn("if (_runningJump)", extent)
+        takeoff = handler.split("public void PlayStandingJump")[1].split("public void UpdateStandingJumpExtent")[0]
+        self.assertIn('animator.SetBool(_airMirrorHash, false);', takeoff)
+
+    def test_authored_run_jump_has_compact_pose_and_no_root_travel(self):
+        clip = (ASSETS / "Data/Animations/Humanoid/Movement/Running Jump Authored.anim").read_text()
+        self.assertIn("m_SampleRate: 60", clip)
+        self.assertIn("m_LoopBlendPositionXZ: 0", clip)
+        curves = clip.split("  m_FloatCurves:")[1].split("  m_PPtrCurves:")[0]
+
+        def values(name):
+            curve = next(b for b in curves.split("  - serializedVersion: 2")[1:]
+                         if f"attribute: {name}\n" in b)
+            return list(map(float, re.findall(r"\n\s+value: ([-\d.eE+]+)", curve)))
+
+        for name in ("RootT.x", "RootT.z"):
+            self.assertTrue(all(abs(v) < 1e-6 for v in values(name)))
+        for side in ("Left", "Right"):
+            self.assertTrue(all(v < -0.35 for v in values(f"{side} Arm Down-Up")))
+            self.assertTrue(all(v > 0 for v in values(f"{side} Upper Leg In-Out")))
+            self.assertGreater(len(set(values(f"{side} Lower Leg Stretch"))), 3)
+        self.assertTrue(all(abs(v) <= 0.21 for v in values("Spine Front-Back")))
+        # Retained as an optional authored asset, but no longer used by running jumps.
+        self.assertNotIn("guid: 50e2e9db6c1ad644dab299e8690cb753", self.text)
+
+    def test_charge_preview_is_event_free_upper_body_below_actions(self):
+        layers = self.blocks["9100000"].split("  m_AnimatorLayers:")[1].split("  - serializedVersion: 5")[1:]
+        names = [re.search(r"m_Name: (.*)", layer)[1] for layer in layers]
+        layer = layers[names.index("Heavy Charge")]
+        self.assertLess(names.index("Heavy Charge"), names.index("Override"))
+        self.assertGreater(names.index("Heavy Charge"), names.index("Equipment Left"))
+        self.assertIn("m_DefaultWeight: 0", layer)
+        guid = re.search(r"m_Mask: \{fileID: 31900000, guid: (\w+)", layer)[1]
+        mask = Path(str(self.meta[guid])[:-5]).read_text()
+        raw = bytes.fromhex(re.search(r"m_Mask: ([0-9a-fA-F]+)", mask)[1])
+        active = [i // 4 for i in range(0, len(raw), 4) if int.from_bytes(raw[i:i + 4], "little")]
+        self.assertEqual(active, [1, 2, 5, 6, 7, 8, 11, 12])
+        machine_id = re.search(r"m_StateMachine: \{fileID: (-?\d+)\}", layer)[1]
+        state_id = re.search(r"m_State: \{fileID: (-?\d+)\}", self.blocks[machine_id])[1]
+        state = self.blocks[state_id]
+        self.assertIn("m_TimeParameter: ChargePoseTime", state)
+        self.assertIn("m_TimeParameterActive: 1", state)
+        self.assertIn("m_Speed: 0", state)
+        guid = re.search(r"m_Motion: \{fileID: 7400000, guid: (\w+)", state)[1]
+        clip = Path(str(self.meta[guid])[:-5]).read_text()
+        self.assertIn("m_Name: Light Attack Charge Preview", clip)
+        self.assertIn("m_Events: []", clip)
+        self.assertIn("m_LoopBlendPositionY: 0", clip)
+        source = (ASSETS / "Data/Animations/Humanoid/Attacks/Melee/OH_Sword_Light_Attack_Right_01.anim").read_text()
+
+        def track(text, name):
+            curves = text.split("  m_FloatCurves:")[1].split("  m_PPtrCurves:")[0]
+            blocks = re.split(r"^  - (?:serializedVersion: \d+\n    )?curve:\s*\n", curves, flags=re.M)[1:]
+            block = next(b for b in blocks if f"attribute: {name}\n" in b)
+            return [tuple(map(float, key)) for key in re.findall(r"time: ([-\d.eE+]+)\n\s+value: ([-\d.eE+]+)", block)]
+
+        for name in ("Right Arm Down-Up", "Right Arm Front-Back", "Spine Front-Back"):
+            self.assertEqual(track(clip, name), track(source, name), "Preview must use light-attack motion, not a renamed heavy clip.")
+
+    def test_charge_feedback_does_not_change_attack_input_or_outlive_actions(self):
+        source = (ASSETS / "Scripts/Input/InputManager.cs").read_text()
+        self.assertIn('playerAttacker.HandleRBAction(timer_RB_Input);', source)
+        self.assertIn('SetAttackChargeIntent(hand == AttackHand.Right ? weapon : null,', source)
+        self.assertIn('ResetAttackInput(input_RB);', source)
+        handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
+        self.assertIn('!_chargeWeapon.isTwoHand && !_chargeWeapon.isShield', handler)
+        self.assertIn('_chargeWeapon == playerInventory.rightWeapon', handler)
+        self.assertIn('_chargeWeapon.OH_Heavy_Attack_01 == ChargeAnimationRules.HeavyAttackName', handler)
+        self.assertIn('playerManager.isAirborne || playerManager.isBlocking', handler)
+        self.assertIn('_chargeReleaseUntil > Time.time && playerAttacker.IsAttacking', handler)
+        self.assertIn('_chargeHeldSeconds >= _chargeWeapon.heavyAttackHoldTime', handler)
+        self.assertIn('attackState == ChargeAnimationRules.PreviewSourceAttackName ? _chargeSourceTime : 0f', handler)
+        play = handler.split('public override void PlayTargetAnimation(')[1].split('public bool IsRightFootPlanted')[0]
+        self.assertIn('ClearAttackCharge();', play)
+        attacker = (ASSETS / "Scripts/Character/Player/PlayerAttacker.cs").read_text()
+        self.assertIn('PrepareChargeRelease(weapon, stateName, _attackBlendIn)', attacker)
+        self.assertIn('ClampStartSeconds(Mathf.Max(trimSeconds, chargedStart)', attacker)
+
+    def test_attacks_use_full_body_without_walking_leg_overlay(self):
+        layers = self.blocks["9100000"].split("  m_AnimatorLayers:")[1].split("  - serializedVersion: 5")[1:]
+        names = [re.search(r"m_Name: (.*)", layer)[1] for layer in layers]
+        self.assertNotIn("Attack Locomotion", names)
+        self.assertIn("m_Mask: {fileID: 0}", layers[names.index("Override")])
+        handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
+        self.assertNotIn('UpdateAttackLocomotion', handler)
+        self.assertNotIn('_attackLegsLayer', handler)
 
     def test_sprint_jump_clip_mirroring_and_timings_are_preserved(self):
         for sid, mirror, transition in (("2314300870610646394", 0, "-1618714644928671698"),
@@ -374,7 +650,7 @@ class AnimationContracts(unittest.TestCase):
         landing = handler.split("public void FinishJumpAnimation()")[1].split("public void UpdateStandingJumpPose")[0]
         self.assertIn('PlayTargetAnimation("Empty", false, true,', landing)
         self.assertIn("JumpAnimationRules.LandingPose", handler)
-        self.assertIn("if (sprintJump && moveDirection.sqrMagnitude", motor)
+        self.assertIn("FaceActionDirection(horizontalVelocity);", motor)
         self.assertIn("UpdateAirborneAnimation(_verticalSpeed, _landingSoon, groundProximity)", motor)
 
     def test_adaptive_jump_arm_layer_is_isolated_and_opt_in(self):

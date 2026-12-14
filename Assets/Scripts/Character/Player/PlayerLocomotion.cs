@@ -68,6 +68,8 @@ namespace BON
         [SerializeField] private float _fallAnimationDelay = 0.15f;
         [Tooltip("How quickly input can steer the player while airborne (m/s per second)")]
         [SerializeField] private float _airControl = 6f;
+        [Tooltip("How quickly the player can turn to face the stick/camera while airborne. Facing never changes momentum")]
+        [SerializeField] private float _airRotationSpeed = 10f;
         [Tooltip("Maximum downward speed (m/s)")]
         [SerializeField] private float _maxFallSpeed = 25f;
         [Tooltip("How close (metres) the feet must be to the ground to count as touching down")]
@@ -139,12 +141,14 @@ namespace BON
         [Header("Landing Roll")]
         [Tooltip("Seconds before touchdown that a roll press is buffered into a landing roll")]
         [SerializeField] private float _landingRollWindow = 0.3f;
-        [Tooltip("Seconds after a hard touchdown that a roll press can still turn the landing into a roll")]
+        [Tooltip("Seconds after a hard touchdown that roll or jump can turn the landing recovery into a roll")]
         [SerializeField] private float _landingRollLateGrace = 0.15f;
-        [Tooltip("Fraction of the landing speed the roll carries forward on top of its own motion")]
+        [Tooltip("Fraction of landing momentum along the chosen roll direction retained on top of the roll's own motion")]
         [Range(0, 1)] [SerializeField] private float _landingRollMomentumKeep = 0.4f;
         private float _landingRollRequestTime = float.NegativeInfinity;
         private Vector3 _landingImpactVelocity;
+        private Vector3 _landingRollDirection;
+        private bool _landingRollHasInput;
 
         [System.Serializable]
         public class ActionCancelWindow
@@ -168,6 +172,15 @@ namespace BON
         [SerializeField] private float _cancelBlendTime = 0.15f;
         private float _rollBufferedAt = float.NegativeInfinity;
         private float _jumpBufferedAt = float.NegativeInfinity;
+        private Vector3 _bufferedJumpDirection;
+        private float _bufferedJumpSpeed;
+        private bool _bufferedJumpHasInput;
+        private bool _bufferedSprintJump;
+        [Tooltip("Ignore tiny stick drift when choosing a roll direction")]
+        [Range(0.01f, 0.5f)] [SerializeField] private float _rollDirectionDeadZone = 0.1f;
+        private Vector3 _bufferedRollDirection;
+        private Vector3 _activeRollDirection;
+        private int _rollStartFrame = -1;
 
         [Header("Stamina Costs")]
         [SerializeField] private float rollStaminaCost = 20;
@@ -211,13 +224,33 @@ namespace BON
 
         public void HandleRotation(float _delta)
         {
-            // Air control owns rotation in flight. Read the current animator permission,
-            // not the cached flag from before this frame's action started.
-            // Melee attacks keep the strafe-facing motor active. Other interacting actions
-            // retain their explicit canRotate lock, and the air motor owns its own rotation.
-            if (playerStats.isDead || playerManager.isAirborne ||
-                (playerAnimatorHandler.animator.GetBool("isInteracting") &&
-                 !playerAnimatorHandler.animator.GetBool("canRotate") && !playerAttacker.IsAttacking))
+            if (playerStats.isDead)
+                return;
+
+            // In flight, facing is purely cosmetic: turn freely toward the stick (or the
+            // camera when strafing), even though jump/fall states block rotation on the
+            // ground. Air control never reads the transform, so this can't steer momentum.
+            if (playerManager.isAirborne)
+            {
+                Vector3 _airDir = isStrafing && !WantsSprint ? GetCameraForward() : GetMovementInput();
+                _airDir.y = 0;
+                if (_airDir.sqrMagnitude < 0.0001f)
+                    return;
+                Quaternion _airTarget = Quaternion.LookRotation(_airDir.normalized);
+                myTransform.rotation = Quaternion.Slerp(myTransform.rotation, _airTarget,
+                    1f - Mathf.Exp(-_airRotationSpeed * _delta));
+                return;
+            }
+
+            // A grounded roll commits its own facing. Airborne facing above remains
+            // cosmetic and is still free to turn without redirecting travel.
+            if (OwnsRollMotion()) return;
+
+            // Read the current animator permission, not the cached flag from before this
+            // frame's action started. Melee attacks keep the strafe-facing motor active.
+            // Other interacting actions retain their explicit canRotate lock.
+            if (playerAnimatorHandler.animator.GetBool("isInteracting") &&
+                 !playerAnimatorHandler.animator.GetBool("canRotate") && !playerAttacker.IsAttacking)
                 return;
 
             Vector3 _targetDir;
@@ -243,7 +276,10 @@ namespace BON
         private Vector3 GetCameraForward()
         {
             Vector3 forward = Vector3.ProjectOnPlane(cameraObject.forward, Vector3.up);
-            return forward.sqrMagnitude > 0.0001f ? forward.normalized : myTransform.forward;
+            if (forward.sqrMagnitude > 0.0001f) return forward.normalized;
+            // At a vertical camera angle, its right axis still preserves camera yaw.
+            Vector3 right = Vector3.ProjectOnPlane(cameraObject.right, Vector3.up);
+            return right.sqrMagnitude > 0.0001f ? Vector3.Cross(right.normalized, Vector3.up) : myTransform.forward;
         }
 
         private Vector3 GetMovementInput()
@@ -264,7 +300,7 @@ namespace BON
                 return _sprintSpeed;
             float speed = amount <= 0.5f ? _walkSpeed * (amount / 0.5f)
                 : Mathf.Lerp(_walkSpeed, _movementSpeed, (amount - 0.5f) / 0.5f);
-            return speed * playerAttacker.MovementSpeedMultiplier;
+            return speed;
         }
 
         // Turns the player toward the crosshair and switches to camera-relative movement for _strafeDuration.
@@ -301,6 +337,20 @@ namespace BON
                 myTransform.rotation = Quaternion.LookRotation(_direction);
         }
 
+        public void StopForAttack()
+        {
+            moveDirection = Vector3.zero;
+            landingCarryVelocity = Vector3.zero;
+            playerManager.isSprinting = false;
+            // Gravity must not accumulate through a grounded attack. The collision
+            // capsule floats above the feet, so retaining downward velocity lets
+            // the visible body sink before the capsule finally contacts the floor.
+            // Keep vertical velocity only when genuinely airborne/unsupported.
+            Vector3 velocity = rigidbody.linearVelocity;
+            float verticalVelocity = playerManager.isGrounded && !playerManager.isAirborne ? 0f : velocity.y;
+            rigidbody.linearVelocity = new Vector3(0f, verticalVelocity, 0f);
+        }
+
         public void HandleMovement(float delta)
         {
             if (playerStats.isDead)
@@ -308,8 +358,17 @@ namespace BON
             // Read the animator directly: playerManager.isInteracting is only refreshed in Update,
             // so it lags behind an action (roll/jump) started earlier this frame.
             // In the air, HandleFalling owns the rigidbody.
-            if (playerManager.isAirborne ||
-                (playerAnimatorHandler.animator.GetBool("isInteracting") && !playerAttacker.IsAttacking))
+            if (playerManager.isAirborne)
+            {
+                playerManager.isSprinting = false;
+                return;
+            }
+            if (playerAttacker.IsAttacking)
+            {
+                StopForAttack();
+                return;
+            }
+            if (playerAnimatorHandler.animator.GetBool("isInteracting"))
             {
                 playerManager.isSprinting = false;
                 return;
@@ -333,7 +392,12 @@ namespace BON
             // travel in CHARACTER space so the feet agree with motion while turning, on
             // entering strafe mode, and when its timer expires. No direction snapping.
             Vector3 local = myTransform.InverseTransformDirection(GetMovementInput());
-            local *= playerAttacker.MovementSpeedMultiplier;
+            // Keep the destination gait ready beneath full-body actions so recovery
+            // blends into the requested direction, without allowing attack movement.
+            float speed = GetGroundSpeed();
+            float gait = speed <= _walkSpeed ? 0.5f * speed / Mathf.Max(0.01f, _walkSpeed)
+                : Mathf.Lerp(0.5f, 1f, Mathf.InverseLerp(_walkSpeed, _movementSpeed, speed));
+            local = local.normalized * gait;
             playerAnimatorHandler.UpdateAnimatorValues(local.z, local.x, WantsSprint);
         }
 
@@ -384,11 +448,107 @@ namespace BON
 
         private void CancelCurrentAction()
         {
+            float blend = playerAttacker.IsAttacking ? playerAttacker.RecoveryBlendOut : _cancelBlendTime;
             playerAttacker.EndAttack();
             landingCarryVelocity = Vector3.zero;
             playerAnimatorHandler.animator.SetBool("isInvulnerable", false);
-            playerAnimatorHandler.PlayTargetAnimation("Empty", false, true, _cancelBlendTime);
+            playerAnimatorHandler.PlayTargetAnimation("Empty", false, true, blend);
             playerManager.isInteracting = false;
+        }
+
+        public void ClearBufferedJump()
+        {
+            _jumpBufferedAt = float.NegativeInfinity;
+            _bufferedJumpDirection = Vector3.zero;
+            _bufferedJumpSpeed = 0f;
+            _bufferedJumpHasInput = _bufferedSprintJump = false;
+        }
+
+        public void ClearBufferedMovementActions()
+        {
+            ClearBufferedJump();
+            _jumpBufferedAt = _rollBufferedAt = _landingRollRequestTime = float.NegativeInfinity;
+            _bufferedRollDirection = _landingRollDirection = Vector3.zero;
+            _landingRollHasInput = false;
+        }
+
+        private Vector3 CaptureRollDirection(out bool hasInput)
+        {
+            Vector3 direction = GetMovementInput();
+            hasInput = direction.sqrMagnitude >= _rollDirectionDeadZone * _rollDirectionDeadZone;
+            // Rolls are requested while guarding: neutral input means camera-forward,
+            // not whichever way the previous roll temporarily turned the character.
+            return hasInput ? direction.normalized : GetCameraForward();
+        }
+
+        private void BufferLandingRoll()
+        {
+            _landingRollRequestTime = Time.time;
+            _landingRollDirection = CaptureRollDirection(out _landingRollHasInput);
+        }
+
+        public void EndRollMotion()
+        {
+            // Do not carry a landing roll's skid into a hit reaction or another
+            // action. A newly started heavy landing owns its own carry velocity.
+            if (_activeRollDirection.sqrMagnitude > 0f && !_isLanding) landingCarryVelocity = Vector3.zero;
+            _activeRollDirection = Vector3.zero;
+            _rollStartFrame = -1;
+        }
+
+        private bool OwnsRollMotion()
+        {
+            Animator animator = playerAnimatorHandler.animator;
+            if (_activeRollDirection.sqrMagnitude < 0.5f || playerStats.isDead ||
+                !animator.enabled || !animator.GetBool("isInteracting")) return false;
+            if (Time.frameCount == _rollStartFrame) return true;
+            AnimatorStateInfo state = animator.IsInTransition(_overrideLayerIndex)
+                ? animator.GetNextAnimatorStateInfo(_overrideLayerIndex)
+                : animator.GetCurrentAnimatorStateInfo(_overrideLayerIndex);
+            return state.IsName("Override.Roll");
+        }
+
+        private void FaceActionDirection(Vector3 direction)
+        {
+            direction = Vector3.ProjectOnPlane(direction, Vector3.up);
+            if (direction.sqrMagnitude < 0.0001f) return;
+            Quaternion facing = Quaternion.LookRotation(direction);
+            // This Rigidbody is interpolated. Updating only its Transform in Update
+            // lets physics briefly restore the PREVIOUS heading while root motion
+            // already travels in the new direction. Teleport both rotations together.
+            rigidbody.rotation = facing;
+            myTransform.rotation = facing;
+        }
+
+        private void StartRoll(Vector3 direction, float staminaCost, Vector3 carryVelocity, float blendTime)
+        {
+            ClearBufferedJump();
+            _rollBufferedAt = _jumpBufferedAt = _landingRollRequestTime = float.NegativeInfinity;
+            _bufferedRollDirection = _landingRollDirection = Vector3.zero;
+            _landingRollHasInput = false;
+            playerAttacker.ClearBufferedAttack();
+            _activeRollDirection = Vector3.ProjectOnPlane(direction, Vector3.up).normalized;
+            if (_activeRollDirection.sqrMagnitude < 0.5f) _activeRollDirection = GetCameraForward();
+            _rollStartFrame = Time.frameCount;
+            moveDirection = _activeRollDirection;
+            playerManager.isSprinting = false;
+            // Discard the previous roll's velocity before the new animation evaluates.
+            // A reversal must not get one extra physics step in the old direction.
+            rigidbody.linearVelocity = Vector3.up * (playerManager.isGrounded ? 0f : rigidbody.linearVelocity.y);
+            FaceActionDirection(_activeRollDirection);
+            playerAnimatorHandler.PlayTargetAnimation("Roll", true, false, blendTime);
+            landingCarryVelocity = carryVelocity;
+            playerStats.TakeStaminaDamage(staminaCost);
+        }
+
+        public Vector3 GetActionRootMotionVelocity(Vector3 deltaPosition, float delta)
+        {
+            if (delta <= 0f) return Vector3.zero;
+            Vector3 planar = Vector3.ProjectOnPlane(deltaPosition, Vector3.up);
+            // During a chained crossfade the outgoing pose may still contribute a
+            // different root direction. Keep its speed, but use the committed heading.
+            Vector3 velocity = OwnsRollMotion() ? _activeRollDirection * (planar.magnitude / delta) : planar / delta;
+            return velocity + landingCarryVelocity;
         }
 
         public void HandleRollingAndSprinting(float delta)
@@ -398,14 +558,17 @@ namespace BON
             if (playerManager.isAirborne)
             {
                 if (inputManager.flag_Roll)
-                    _landingRollRequestTime = Time.time;
+                    BufferLandingRoll();
 
                 return;
             }
 
             // Remember the press, so a roll tapped near the end of another action still comes out
             if (inputManager.flag_Roll)
+            {
                 _rollBufferedAt = Time.time;
+                _bufferedRollDirection = CaptureRollDirection(out _);
+            }
 
             if (!IsBuffered(_rollBufferedAt))
                 return;
@@ -418,26 +581,9 @@ namespace BON
             if (playerStats.stamina_Current <= 0)
                 return;
 
-            _rollBufferedAt = float.NegativeInfinity;
-            playerAttacker.ClearBufferedAttack();
-
-            moveDirection = cameraObject.forward * inputManager.vertical;
-            moveDirection += cameraObject.right * inputManager.horizontal;
-            moveDirection.y = 0;
-
-            if(inputManager.moveAmount > 0 && moveDirection.sqrMagnitude > 0.0001f)
-            {
-                playerAnimatorHandler.PlayTargetAnimation("Roll", true);
-                Quaternion _rollRotation = Quaternion.LookRotation(moveDirection);
-                myTransform.rotation = _rollRotation;
-                playerStats.TakeStaminaDamage(rollStaminaCost);
-            }
-
-            else
-            {
-                playerAnimatorHandler.PlayTargetAnimation("Backstep", true);
-                playerStats.TakeStaminaDamage(backstepStaminaCost);
-            }
+            // Direction belongs to the press, not to whatever the stick/camera is
+            // doing a few frames later when the preceding action releases its lock.
+            StartRoll(_bufferedRollDirection, rollStaminaCost, Vector3.zero, 0.1f);
         }
 
         public void HandleFalling(float delta, Vector3 moveDirection)
@@ -457,7 +603,7 @@ namespace BON
                 _airPeakY = Mathf.Max(_airPeakY, myTransform.position.y);
 
                 rigidbody.AddForce(-Vector3.up * _fallSpeed);
-                HandleAirControl(delta, _wallAhead);
+                HandleAirControl(delta);
 
                 // Look ahead along the fall so the legs reach for the ground just before contact
                 float _verticalSpeed = rigidbody.linearVelocity.y;
@@ -565,9 +711,14 @@ namespace BON
                 BecomeAirborne();
             }
 
-            if(_justLanded)
+            // A planted attack needs exact support, not a damped correction that
+            // loses a little height to gravity every fixed step. Only snap when
+            // THIS ground probe succeeded, so walking off an edge still falls.
+            bool groundedAttack = _groundFound && playerAttacker.IsAttacking;
+            if(_justLanded || groundedAttack)
             {
                 myTransform.position = _targetPosition;
+                if (groundedAttack) StopForAttack();
             }
 
             else if(playerManager.isInteracting || inputManager.moveAmount > 0)
@@ -593,25 +744,27 @@ namespace BON
             playerManager.isGrounded = false;
         }
 
-        private void HandleAirControl(float delta, bool wallAhead)
+        private void HandleAirControl(float delta)
         {
             Vector3 _velocity = rigidbody.linearVelocity;
             Vector3 _horizontal = new Vector3(_velocity.x, 0, _velocity.z);
 
-            if (!wallAhead && inputManager.moveAmount > 0)
+            if (inputManager.moveAmount > 0)
             {
                 Vector3 _input = GetMovementInput();
 
-                // Steering can redirect momentum, but not build more than the player left the ground with
-                _horizontal += _input * _airControl * delta;
-                _horizontal = Vector3.ClampMagnitude(_horizontal, Mathf.Max(_airborneSpeedCap, _walkSpeed));
-            }
+                // Probe along the STEERING direction, never the facing: turning in the air
+                // must not block or change momentum. Only steering into a wall is refused.
+                Vector3 _probeOrigin = myTransform.position + Vector3.up * _groundDetectionRayStartPoint;
+                bool _wallAhead = _input.sqrMagnitude > 0.0001f &&
+                    Physics.Raycast(_probeOrigin, _input.normalized, 0.4f, _ignoreForGroundCheck, QueryTriggerInteraction.Ignore);
 
-            // Face the direction of travel
-            if (_horizontal.sqrMagnitude > 0.25f)
-            {
-                Quaternion _travelRotation = Quaternion.LookRotation(isStrafing && !WantsSprint ? GetCameraForward() : _horizontal);
-                myTransform.rotation = Quaternion.Slerp(myTransform.rotation, _travelRotation, _rotationSpeed * 0.5f * delta);
+                // Steering can redirect momentum, but not build more than the player left the ground with
+                if (!_wallAhead)
+                {
+                    _horizontal += _input * _airControl * delta;
+                    _horizontal = Vector3.ClampMagnitude(_horizontal, Mathf.Max(_airborneSpeedCap, _walkSpeed));
+                }
             }
 
             _velocity.x = _horizontal.x;
@@ -658,25 +811,14 @@ namespace BON
             if (!_requested || playerStats.stamina_Current <= 0)
                 return false;
 
-            // Roll the way we're travelling; fall back to the stick, then to where we're facing
-            Vector3 _direction = landingVelocity;
-
-            if (_direction.sqrMagnitude < 0.25f)
-                _direction = cameraObject.forward * inputManager.vertical + cameraObject.right * inputManager.horizontal;
-
-            _direction.y = 0;
-
-            if (_direction.sqrMagnitude < 0.0001f)
-                _direction = myTransform.forward;
-
-            _direction.Normalize();
-            myTransform.rotation = Quaternion.LookRotation(_direction);
-
-            playerAnimatorHandler.PlayTargetAnimation("Roll", true, false, 0.1f);
-            playerStats.TakeStaminaDamage(landingRollStaminaCost);
-
-            // Keep part of the landing speed so the roll carries the momentum instead of resetting to roll speed
-            landingCarryVelocity = _direction * landingVelocity.magnitude * _landingRollMomentumKeep;
+            Vector3 horizontal = Vector3.ProjectOnPlane(landingVelocity, Vector3.up);
+            // Explicit input wins. Momentum is a fallback only for neutral landing
+            // rolls, and only its component along the chosen direction is carried.
+            Vector3 direction = _landingRollHasInput ? _landingRollDirection
+                : horizontal.sqrMagnitude >= 0.25f ? horizontal.normalized : _landingRollDirection;
+            if (direction.sqrMagnitude < 0.5f) direction = GetCameraForward();
+            Vector3 carry = direction * Mathf.Max(0f, Vector3.Dot(horizontal, direction)) * _landingRollMomentumKeep;
+            StartRoll(direction, landingRollStaminaCost, carry, 0.1f);
             _isLanding = false;
             _stumbleAmount = 0;
 
@@ -684,8 +826,24 @@ namespace BON
             return true;
         }
 
+        public void InterruptLandingRecovery()
+        {
+            if (!_isLanding) return;
+            _isLanding = false;
+            _stumbleAmount = 0f;
+            landingCarryVelocity = Vector3.zero;
+            _landingRollRequestTime = float.NegativeInfinity;
+        }
+
         public void HandleLandingRecovery(float delta)
         {
+            // A stale landing latch must never turn a jump during a hit reaction,
+            // death or a new fall into a roll. Other actions clear it on entry too.
+            if (_isLanding && (playerStats.isDead || playerManager.isAirborne))
+            {
+                InterruptLandingRecovery();
+                return;
+            }
             // Momentum carried through a landing bleeds off, and ends with the action that carried it
             if (landingCarryVelocity != Vector3.zero)
             {
@@ -709,15 +867,26 @@ namespace BON
 
             _landElapsed += delta;
 
-            // A roll pressed just after a hard touchdown can still turn the landing into a roll
-            if (_landElapsed <= _landingRollLateGrace && inputManager.flag_Roll)
+            // Only a fresh press in the existing hard-landing roll window treats
+            // jump as roll. Airborne/ordinary jump buffers keep their normal meaning.
+            if (_landElapsed <= _landingRollLateGrace && (inputManager.flag_Roll || inputManager.input_Jump))
             {
-                _landingRollRequestTime = Time.time;
+                if (inputManager.input_Jump)
+                {
+                    // Consume even if stamina prevents the roll: do not accidentally
+                    // queue a free jump when this heavy landing finishes.
+                    inputManager.input_Jump = false;
+                    _jumpBufferedAt = float.NegativeInfinity;
+                    ClearBufferedJump();
+                }
+                BufferLandingRoll();
 
                 if (TryLandingRoll(_landingImpactVelocity))
                 {
-                    // Consumed by the landing roll, so it isn't buffered into a second roll
+                    // One recovery action, even when both keys or older buffers exist.
                     inputManager.flag_Roll = false;
+                    inputManager.input_Jump = false;
+                    _rollBufferedAt = _jumpBufferedAt = float.NegativeInfinity;
                     return;
                 }
             }
@@ -800,7 +969,16 @@ namespace BON
             if (playerStats.isDead) return;
             // Remember the press, so a jump tapped just before touchdown or near the end of a roll still comes out
             if (inputManager.input_Jump)
+            {
                 _jumpBufferedAt = Time.time;
+                _bufferedJumpDirection = CaptureRollDirection(out _bufferedJumpHasInput);
+                float currentSpeed = Vector3.ProjectOnPlane(rigidbody.linearVelocity, Vector3.up).magnitude;
+                _bufferedSprintJump = JumpAnimationRules.UseSprintJump(WantsSprint, currentSpeed, _sprintSpeed);
+                _bufferedJumpSpeed = GetGroundSpeed();
+                // Pressing sprint at rest must not turn an ordinary hop into the
+                // approved full-speed sprint jump before sprint speed is reached.
+                if (!_bufferedSprintJump) _bufferedJumpSpeed = Mathf.Min(_bufferedJumpSpeed, _movementSpeed);
+            }
 
             if (!IsBuffered(_jumpBufferedAt))
                 return;
@@ -814,21 +992,27 @@ namespace BON
             if (playerManager.isInCombat && playerStats.stamina_Current <= 0)
                 return;
 
-            _jumpBufferedAt = float.NegativeInfinity;
+            // Latch directional input with the request, just like rolling. A neutral
+            // jump retains existing momentum; turning the camera alone never redirects it.
+            Vector3 horizontalVelocity = _bufferedJumpHasInput
+                ? _bufferedJumpDirection * _bufferedJumpSpeed
+                : Vector3.ProjectOnPlane(rigidbody.linearVelocity, Vector3.up);
+            bool sprintJump = _bufferedSprintJump &&
+                JumpAnimationRules.UseSprintJump(true, horizontalVelocity.magnitude, _sprintSpeed);
+            ClearBufferedJump();
             playerAttacker.ClearBufferedAttack();
 
-            // Direction XZ - toward the stick, or straight up when standing still
-            moveDirection = cameraObject.forward * inputManager.vertical * inputManager.moveAmount;
-            moveDirection += cameraObject.right * inputManager.horizontal * inputManager.moveAmount;
-            moveDirection.y = 0;
+            moveDirection = horizontalVelocity;
 
             float _gravity = _fallSpeed / rigidbody.mass + (rigidbody.useGravity ? -Physics.gravity.y : 0);
             float _launchSpeed = Mathf.Sqrt(2 * _gravity * _jumpHeight);
 
+            // Align the physics body and rendered jump BEFORE evaluating its blend.
+            // Subsequent airborne facing remains independent from this launch velocity.
+            FaceActionDirection(horizontalVelocity);
+
             // Latch the style at takeoff. Releasing sprint or steering in flight must not
             // swap clips mid-jump. The existing sprint animation/variation is unchanged.
-            Vector3 horizontalVelocity = Vector3.ProjectOnPlane(rigidbody.linearVelocity, Vector3.up);
-            bool sprintJump = JumpAnimationRules.UseSprintJump(WantsSprint, horizontalVelocity.magnitude, _sprintSpeed);
             if (sprintJump)
             {
                 JumpVariant _variant = ChooseJumpVariant(playerAnimatorHandler.IsRightFootPlanted());
@@ -837,18 +1021,14 @@ namespace BON
             }
             else
             {
-                playerAnimatorHandler.PlayStandingJump(_launchSpeed, _gravity);
+                bool running = JumpAnimationRules.UseRunningJump(horizontalVelocity.magnitude, _walkSpeed);
+                playerAnimatorHandler.PlayStandingJump(_launchSpeed, _gravity, running);
             }
             _inAirAnimation = true;
 
-            // Keep sprint takeoff unchanged. Lower-speed jumps retain their grounded
-            // facing and let existing air steering turn smoothly, rather than snapping.
-            if (sprintJump && moveDirection.sqrMagnitude > 0.0001f)
-                myTransform.rotation = Quaternion.LookRotation(moveDirection);
-
-            // Launch: keep current ground momentum, add the vertical speed needed to reach _jumpHeight
+            // Launch: use the captured directional request (or neutral momentum) and add vertical speed
             // under the same gravity applied while airborne (Unity gravity + HandleFalling's down force)
-            Vector3 _jumpVelocity = rigidbody.linearVelocity;
+            Vector3 _jumpVelocity = horizontalVelocity;
             _jumpVelocity.y = _launchSpeed;
             rigidbody.linearVelocity = _jumpVelocity;
 

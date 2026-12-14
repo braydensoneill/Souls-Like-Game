@@ -61,6 +61,7 @@ namespace BON
         [Min(0.01f)] [SerializeField] private float _armPostureBlendTime = 0.15f;
         private int _relaxedLocomotionLayer = -1;
         private int _readyArmsLayer = -1;
+        private int _twoHandedLocomotionLayer = -1;
         private int _readyPoseHash;
         private int _upperBodyLayer = -1;
 
@@ -68,6 +69,7 @@ namespace BON
 
         private Animator animator;
         private PlayerAttacker playerAttacker;
+        private PlayerAnimatorHandler playerAnimatorHandler;
 
         private QuickSlotsUI quickslotsUI;
 
@@ -75,6 +77,7 @@ namespace BON
         {
             animator = GetComponent<Animator>();
             playerAttacker = GetComponent<PlayerAttacker>();
+            playerAnimatorHandler = GetComponent<PlayerAnimatorHandler>();
             quickslotsUI = FindObjectOfType<QuickSlotsUI>();
             playerStats = GetComponentInParent<PlayerStats>();
             inputManager = GetComponentInParent<InputManager>();
@@ -84,6 +87,7 @@ namespace BON
             _leftArm.Layer = animator.GetLayerIndex("Equipment Left");
             _relaxedLocomotionLayer = animator.GetLayerIndex("Relaxed Locomotion");
             _readyArmsLayer = animator.GetLayerIndex("Ready Arms");
+            _twoHandedLocomotionLayer = animator.GetLayerIndex("Two-Handed Locomotion");
             _upperBodyLayer = animator.GetLayerIndex("Upper Body");
             if (_relaxedLocomotionLayer >= 0 && _readyArmsLayer >= 0)
             {
@@ -172,8 +176,11 @@ namespace BON
             bool fullBodyAction = animator.GetBool("isInteracting") || playerManager.isAirborne;
             bool twoHanded = playerInventory.rightWeapon != null && playerInventory.rightWeapon.isTwoHand;
             bool blockBoth = playerManager.isBlockingTwoHand || (twoHanded && playerManager.isBlocking);
-            TickArm(_rightArm, false, fullBodyAction || blockBoth || IsGuardPoseActive(false));
-            TickArm(_leftArm, true, fullBodyAction || blockBoth || IsGuardPoseActive(true));
+            // Charging owns the hands too: don't pose a drawn-back weapon while its
+            // model is still waiting for a cosmetic unsheathing reach to complete.
+            bool chargeOwnsArms = playerAnimatorHandler != null && playerAnimatorHandler.IsChargingHeavyAttack;
+            TickArm(_rightArm, false, fullBodyAction || blockBoth || IsGuardPoseActive(false) || chargeOwnsArms);
+            TickArm(_leftArm, true, fullBodyAction || blockBoth || IsGuardPoseActive(true) || chargeOwnsArms);
             RestoreUpperIdleWhenFree();
             UpdateArmPosture(false);
         }
@@ -188,6 +195,7 @@ namespace BON
         {
             if (isLeft ? playerManager.isBlockingLeftHand || animator.GetBool("isBlockingLeftHand")
                        : playerManager.isBlockingRightHand || animator.GetBool("isBlockingRightHand")) return true;
+            if (playerAnimatorHandler != null && playerAnimatorHandler.IsGuardPoseActive(isLeft)) return true;
             if (_upperBodyLayer < 0) return false;
             string prefix = isLeft ? "Upper Body.Block_Shield_Left_" : "Upper Body.Block_Shield_Right_";
             AnimatorStateInfo current = animator.GetCurrentAnimatorStateInfo(_upperBodyLayer);
@@ -233,6 +241,14 @@ namespace BON
             float readyWeight = relaxed || !armed ? 0f : 1f - Mathf.SmoothStep(0f, 1f, gait / 0.5f);
             animator.SetLayerWeight(_relaxedLocomotionLayer, Mathf.Lerp(animator.GetLayerWeight(_relaxedLocomotionLayer), relaxed ? 1f : 0f, blend));
             animator.SetLayerWeight(_readyArmsLayer, Mathf.Lerp(animator.GetLayerWeight(_readyArmsLayer), readyWeight, blend));
+            // Drawn two-handed weapons walk, run and sprint with both hands on the grip.
+            // The layer is synced to the base gait, so blending it never resets footfalls.
+            if (_twoHandedLocomotionLayer >= 0)
+            {
+                float twoHandWeight = twoHanded && HasVisibleModel(right) && !relaxed ? 1f : 0f;
+                animator.SetLayerWeight(_twoHandedLocomotionLayer,
+                    Mathf.Lerp(animator.GetLayerWeight(_twoHandedLocomotionLayer), twoHandWeight, blend));
+            }
             // Ready Arms is visual readiness only; it never sets isBlocking or opens hitboxes.
         }
 

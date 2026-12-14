@@ -21,6 +21,10 @@ namespace BON
         private bool _rightTriggerHeld;
         private bool _leftTriggerHeld;
         private bool _criticalAttackHeld;
+        private bool _attackInputHeld;
+        private bool _discardAttackUntilRelease;
+        private WeaponItem _attackInputWeapon;
+        private AttackHand _attackInputHand;
 
         // Direction Variables
         [Header("Direction")]
@@ -112,7 +116,8 @@ namespace BON
                 inputActions.PlayerActions.RT.canceled += i => _rightTriggerHeld = false;
                 inputActions.PlayerActions.LT.performed += i => { input_LT = true; _leftTriggerHeld = true; };
                 inputActions.PlayerActions.LT.canceled += i => _leftTriggerHeld = false;
-                inputActions.PlayerActions.RB.performed += i => input_RB = true;    // may use cancelled here in the future for heavy attacks
+                // RB / left mouse is attack intent; LB / right mouse is guard intent.
+                inputActions.PlayerActions.RB.performed += i => input_RB = true;
                 inputActions.PlayerActions.RB.canceled += i => input_RB = false;
 
                 inputActions.PlayerActions.LB.performed += i => input_LB = true;
@@ -124,7 +129,7 @@ namespace BON
                 inputActions.PlayerActions.Interact.performed += i => input_A = true;
                 inputActions.PlayerActions.Jump.performed += i => input_Jump = true;
                 inputActions.PlayerActions.Roll.performed += i => input_B = true;
-                inputActions.PlayerActions.Roll.canceled += i => input_B = false;    // Using cancelled here becase sprint uses the same keybind (but holding).
+                inputActions.PlayerActions.Roll.canceled += i => input_B = false; // Legacy action name; now sprint only.
                 inputActions.PlayerActions.UICharacter.performed += i => input_LeftPanel = true;
                 inputActions.PlayerActions.CriticalAttack.performed += i => { input_CriticalAttack = true; _criticalAttackHeld = true; };
                 inputActions.PlayerActions.CriticalAttack.canceled += i => _criticalAttackHeld = false;
@@ -143,8 +148,12 @@ namespace BON
             _rightTriggerHeld = _leftTriggerHeld = _criticalAttackHeld = false;
             input_RT = input_LT = input_CriticalAttack = false;
             timer_RB_Input = timer_LB_Input = timer_Roll_Input = 0;
+            ResetAttackInput(false);
+            input_Jump = flag_Roll = flag_Sprint = false;
+            if (playerLocomotion != null) playerLocomotion.ClearBufferedMovementActions();
             if (playerLocomotion != null) playerLocomotion.ClearCombatInputHold();
             if (playerAttacker != null) playerAttacker.SetBlockingHand(BlockingHand.None);
+            if (playerAnimatorHandler != null) playerAnimatorHandler.ClearAttackCharge();
         }
 
         public void TickInput(float _delta)
@@ -152,9 +161,9 @@ namespace BON
             HandlePlayerMoveInput(_delta);
             HandleCameraMoveInput(_delta);
             HandleCameraZoomInput(_delta);
-            HandleRollInput(_delta);
             HandleQuickSlotInput();
             HandleLeftPanelInput();
+            HandleSprintInput();
             HandleWeaponInput(_delta);
             HandleCriticalAttackInput();
         }
@@ -191,55 +200,34 @@ namespace BON
                 mouseScrollY = -cameraManager.getCameraZoomDifference();
         }
 
-        private void HandleRollInput(float _delta)
+        private void HandleSprintInput()
         {
-            if (uiManager.leftPanel.activeSelf || uiManager.selectWindow.activeSelf)
-            {
-                timer_Roll_Input = 0;
-                flag_Roll = flag_Sprint = false;
-                return;
-            }
-            if (input_B)
-            {
-                timer_Roll_Input += _delta;
+            // Presses/releases/double taps of sprint never request a dodge.
+            timer_Roll_Input = 0;
+            flag_Sprint = !playerStats.isDead && !uiManager.leftPanel.activeSelf && !uiManager.selectWindow.activeSelf &&
+                input_B && !input_LB && moveAmount > 0.5f &&
+                (!playerManager.isInCombat || playerStats.stamina_Current > 0);
+        }
 
-                // Out of combat sprinting is free, so an empty bar doesn't stop it
-                bool _sprintIsFree = !playerManager.isInCombat;
-
-                if (playerStats.stamina_Current <= 0 && !_sprintIsFree)
-                {
-                    input_B = false;
-                    flag_Sprint = false;
-                }
-
-                if (moveAmount > 0.5f && (playerStats.stamina_Current > 0 || _sprintIsFree))
-                {
-                    flag_Sprint = true;
-                }
-            }
-
-            else
-            {
-                flag_Sprint = false;
-
-                if (timer_Roll_Input > 0 && timer_Roll_Input < 0.5f)
-                {
-                    flag_Sprint = false;
-                    flag_Roll = true;
-                }
-
-                timer_Roll_Input = 0;
-            }
+        private void ResetAttackInput(bool suppressUntilRelease)
+        {
+            _attackInputHeld = false;
+            _attackInputWeapon = null;
+            _discardAttackUntilRelease = suppressUntilRelease;
+            timer_RB_Input = timer_LB_Input = 0;
+            if (playerAnimatorHandler != null) playerAnimatorHandler.ClearAttackCharge();
         }
 
         private void HandleWeaponInput(float _delta)
         {
             if (playerStats.isDead || uiManager.leftPanel.activeSelf || uiManager.selectWindow.activeSelf)
             {
+                ResetAttackInput(input_RB);
                 playerAttacker.ClearBufferedAttack();
                 playerAttacker.SetBlockingHand(BlockingHand.None);
                 playerLocomotion.ClearCombatInputHold();
-                timer_RB_Input = timer_LB_Input = 0;
+                input_Jump = flag_Roll = flag_Sprint = false;
+                playerLocomotion.ClearBufferedMovementActions();
                 return;
             }
 
@@ -250,60 +238,81 @@ namespace BON
 
             WeaponItem right = playerInventory.rightWeapon;
             WeaponItem left = playerInventory.leftWeapon;
-            BlockingHand block = CombatInputRules.ResolveBlock(
-                playerInventory.GetHandEquipment(right), playerInventory.GetHandEquipment(left), input_RB, input_LB);
-            playerAttacker.SetBlockingHand(block);
-
-            if (block != BlockingHand.None)
+            HandEquipment rightKind = playerInventory.GetHandEquipment(right);
+            HandEquipment leftKind = playerInventory.GetHandEquipment(left);
+            AttackHand hand = CombatInputRules.ResolveAttackHand(rightKind, leftKind);
+            WeaponItem weapon = (hand == AttackHand.Left ? left : right) ?? playerInventory.unarmedWeapon;
+            if (_attackInputHeld && (_attackInputWeapon != weapon || _attackInputHand != hand))
             {
-                // The empty-hand control is consumed by guarding, not charged into a punch.
-                // Block intent also discards pending attacks while an existing action finishes.
-                timer_RB_Input = timer_LB_Input = 0;
+                ResetAttackInput(input_RB);
                 playerAttacker.ClearBufferedAttack();
-                if (input_RB && input_LB && playerManager.isBlockingLeftHand && left != null && left.isShield)
-                    playerAttacker.HandleWeaponSpecialLeft(left);
-                else if (input_RB && input_LB && playerManager.isBlockingRightHand && right != null && right.isShield)
-                    playerAttacker.HandleWeaponSpecialRight(right);
+            }
+            if (!input_RB) _discardAttackUntilRelease = false;
+            bool attackHeld = input_RB && !_discardAttackUntilRelease;
+            bool attackReleased = _attackInputHeld && !input_RB;
+            BlockingHand block = CombatInputRules.ResolveBlock(rightKind, leftKind, input_LB);
+            playerAttacker.SetBlockingHand(attackHeld || attackReleased ? BlockingHand.None : block);
+
+            // Guard intent also permits buffered dodges while an action temporarily
+            // lowers the guard. In the air this only queues the existing landing roll.
+            if (input_Jump && block != BlockingHand.None)
+            {
+                input_Jump = false;
+                flag_Roll = true;
+                flag_Sprint = false;
+                playerLocomotion.ClearBufferedJump();
+                ResetAttackInput(input_RB);
+                playerAttacker.ClearBufferedAttack();
+                return;
+            }
+
+            if (block != BlockingHand.None && !attackHeld && !attackReleased)
+            {
+                playerAttacker.ClearBufferedAttack();
+                playerAnimatorHandler.ClearAttackCharge();
                 return;
             }
 
             playerAttacker.HandleBufferedAttack();
-            if (right != null)
+            if (attackHeld && weapon != null)
             {
-                if (right.isMeleeWeapon)
+                if (!_attackInputHeld)
                 {
-                    if (input_RB) timer_RB_Input += _delta;
-                    else if (timer_RB_Input > 0)
-                    {
-                        playerAttacker.HandleRBAction(timer_RB_Input);
-                        timer_RB_Input = 0;
-                    }
+                    _attackInputHand = hand;
+                    _attackInputWeapon = weapon;
                 }
-                else if (input_RB) playerAttacker.HandleRBAction();
+                _attackInputHeld = true;
+                if (weapon.isMeleeWeapon || weapon.isShield)
+                    timer_RB_Input += Mathf.Max(0f, _delta);
+                else if (hand == AttackHand.Left)
+                    playerAttacker.HandleLBAction();
+                else
+                    playerAttacker.HandleRBAction(); // Preserve held caster activation.
             }
-            else timer_RB_Input = 0;
-
-            if (left != null)
+            else if (attackReleased)
             {
-                if (left.isMeleeWeapon)
+                // Ownership is latched on press: swapping hands/items cancels rather
+                // than releasing a charged attack from a different weapon.
+                if (_attackInputWeapon == weapon && _attackInputHand == hand && timer_RB_Input > 0f)
                 {
-                    if (input_LB) timer_LB_Input += _delta;
-                    else if (timer_LB_Input > 0)
-                    {
-                        playerAttacker.HandleLBAction(timer_LB_Input);
-                        timer_LB_Input = 0;
-                    }
+                    if (hand == AttackHand.Left) playerAttacker.HandleLBAction(timer_RB_Input);
+                    else playerAttacker.HandleRBAction(timer_RB_Input);
                 }
-                else if (input_LB) playerAttacker.HandleLBAction();
+                _attackInputHeld = false;
+                _attackInputWeapon = null;
+                timer_RB_Input = 0f;
             }
-            else timer_LB_Input = 0;
+            // Existing anticipation clip is right-handed; do not display it on the
+            // wrong arm when the attack owner is the off hand.
+            playerAnimatorHandler.SetAttackChargeIntent(hand == AttackHand.Right ? weapon : null,
+                attackHeld && hand == AttackHand.Right, timer_RB_Input);
         }
 
         private void HandleQuickSlotInput()
         {
             if (input_Dpad_Right || input_Dpad_Left)
             {
-                timer_RB_Input = timer_LB_Input = 0;
+                ResetAttackInput(input_RB);
                 playerAttacker.ClearBufferedAttack();
             }
             if (input_Dpad_Right)
@@ -343,10 +352,14 @@ namespace BON
         {
             bool requested = input_CriticalAttack;
             input_CriticalAttack = false;
-            if (requested && !playerStats.isDead && !playerAnimatorHandler.animator.GetBool("isInteracting") &&
+            AttackHand hand = CombatInputRules.ResolveAttackHand(playerInventory.GetHandEquipment(playerInventory.rightWeapon),
+                playerInventory.GetHandEquipment(playerInventory.leftWeapon));
+            if (requested && !input_LB && hand == AttackHand.Right && playerInventory.rightWeapon != null &&
+                !playerInventory.rightWeapon.isShield && !playerStats.isDead && !playerAnimatorHandler.animator.GetBool("isInteracting") &&
                 !uiManager.leftPanel.activeSelf && !uiManager.selectWindow.activeSelf)
             {
                 playerAttacker.AttemptBackStabOrParry();
+                if (playerAnimatorHandler.animator.GetBool("isInteracting")) ResetAttackInput(input_RB);
             }
         }
     }

@@ -25,25 +25,25 @@ namespace BON
         [Header("Attack Responsiveness")]
         [Tooltip("Fraction of each attack clip skipped at the start, cutting dead wind-up (Path of Exile style). " +
                  "Must stay below the clip's first animation event - the current sword clips open their hitbox at ~23%")]
-        [Range(0, 0.2f)] [SerializeField] private float _attackStartTrim = 0.08f;
+        [Range(0, 0.2f)] [SerializeField] private float _attackStartTrim = 0.15f;
         [Tooltip("Cross-fade into an attack. Lower = snappier, higher = smoother")]
-        [SerializeField] private float _attackBlendIn = 0.1f;
+        [SerializeField] private float _attackBlendIn = 0.07f;
         [Tooltip("Playback speed before the hitbox opens. Faster wind-up = more responsive, less telegraphed")]
-        [SerializeField] private float _windupSpeed = 1.25f;
+        [SerializeField] private float _windupSpeed = 1.5f;
         [Tooltip("Playback speed while the hitbox is open. Kept at 1 so hits keep their weight")]
         [SerializeField] private float _activeSpeed = 1f;
         [Tooltip("Playback speed after the hitbox closes (follow-through)")]
-        [SerializeField] private float _recoverySpeed = 1.2f;
+        [SerializeField] private float _recoverySpeed = 1.5f;
         [Tooltip("Seconds into the recovery before stick movement can cancel it. Roll/jump can cancel as soon as the swing ends")]
-        [SerializeField] private float _moveCancelDelay = 0.2f;
+        [Min(0)] [SerializeField] private float _moveCancelDelay = 0.08f;
+        [Tooltip("Seconds into heavy recovery before input can cancel it; an authored exit may finish sooner")]
+        [Min(0)] [SerializeField] private float _heavyMoveCancelDelay = 0.14f;
+        [Tooltip("Maximum idle recovery after the hitbox closes; the rest of the clip tail blends away")]
+        [Min(0)] [SerializeField] private float _recoveryDuration = 0.22f;
+        [Min(0)] [SerializeField] private float _heavyRecoveryDuration = 0.3f;
+        [Min(0.01f)] [SerializeField] private float _attackBlendOut = 0.1f;
         [Tooltip("Seconds an attack press is remembered while another action plays, so it fires as soon as possible")]
         [SerializeField] private float _attackBufferTime = 0.3f;
-
-        [Header("Attack Movement")]
-        [Tooltip("Fraction of non-sprint movement speed retained during a light attack (2.5 m/s at a 5 m/s run)")]
-        [Range(0.1f, 1f)] [SerializeField] private float _lightAttackMovementMultiplier = 0.5f;
-        [Tooltip("Fraction of non-sprint movement speed retained during a heavy attack (1.75 m/s at a 5 m/s run)")]
-        [Range(0.1f, 1f)] [SerializeField] private float _heavyAttackMovementMultiplier = 0.35f;
 
         private enum AttackPhase { None, Windup, Active, Recovery }
         private AttackPhase _phase;
@@ -67,15 +67,13 @@ namespace BON
             _animator.enabled && !playerStats.isDead && _animator.GetBool("isInteracting") &&
             (Time.frameCount == _attackStartFrame || IsAttackStateCurrent());
 
-        public float MovementSpeedMultiplier => IsAttacking
-            ? Mathf.Clamp(_isHeavyAttack ? _heavyAttackMovementMultiplier : _lightAttackMovementMultiplier, 0.1f, 1f)
-            : 1f;
-
         // Roll/jump may cut the attack short once the swing has finished
         public bool CanDodgeCancel => _phase == AttackPhase.Recovery && IsAttackStateCurrent();
 
         // Stick movement may cut the attack short a little later, so the follow-through still reads
-        public bool CanMoveCancel => CanDodgeCancel && Time.time - _recoveryStartedAt >= _moveCancelDelay;
+        private float MoveCancelDelay => Mathf.Max(0f, _isHeavyAttack ? _heavyMoveCancelDelay : _moveCancelDelay);
+        public bool CanMoveCancel => CanDodgeCancel && Time.time - _recoveryStartedAt >= MoveCancelDelay;
+        public float RecoveryBlendOut => Mathf.Max(0.01f, _attackBlendOut);
 
         public bool HasBufferedAttack => Time.time - _bufferedAttackAt <= _attackBufferTime;
 
@@ -123,9 +121,13 @@ namespace BON
             if (_overrideLayerIndex < 0 || !_animator.HasState(_overrideLayerIndex, stateHash))
                 return;
 
+            float chargedStart = playerAnimatorHandler.PrepareChargeRelease(weapon, stateName, _attackBlendIn);
             EndAttack();
             _bufferedAttackAt = float.NegativeInfinity;
             playerLocomotion.EnterStrafeMode();
+            // Stop immediately, not on the next physics tick: a run/sprint must not
+            // carry the character through the first frames of a planted attack.
+            playerLocomotion.StopForAttack();
             // This blend duration is seconds, independent of the outgoing clip length.
             _animator.SetBool("isInteracting", true);
             SetBlockingHand(BlockingHand.None);
@@ -141,23 +143,31 @@ namespace BON
             _comboWeapon = weapon;
             _comboIsLeft = isLeft;
             lastAttack = stateName;
-            // Convert the existing normalized trim to seconds using the actual attack clip.
+            // Trim only dead wind-up, leaving every event after the pose has blended in.
             float trimSeconds = 0f;
             foreach (AnimationClip clip in _animator.runtimeAnimatorController.animationClips)
             {
                 if (clip.name != stateName) continue;
-                trimSeconds = Mathf.Clamp(_attackStartTrim, 0f, 0.2f) * clip.length;
+                float firstEvent = clip.length;
                 foreach (AnimationEvent evt in clip.events)
-                    trimSeconds = Mathf.Min(trimSeconds, Mathf.Max(0f, evt.time - 1f / clip.frameRate));
+                    firstEvent = Mathf.Min(firstEvent, evt.time);
+                trimSeconds = AttackAnimationRules.TrimStartSeconds(_attackStartTrim, clip.length,
+                    firstEvent, clip.frameRate, _attackBlendIn, _windupSpeed);
+                trimSeconds = AttackAnimationRules.ClampStartSeconds(Mathf.Max(trimSeconds, chargedStart),
+                    firstEvent, clip.frameRate, _attackBlendIn, _windupSpeed);
                 break;
             }
-            _animator.CrossFadeInFixedTime(stateHash, _attackBlendIn, _overrideLayerIndex, trimSeconds);
+            float windupSpeed = Mathf.Max(0.1f, _windupSpeed);
+            _animator.SetFloat(AttackSpeed, windupSpeed);
+            // Unity interprets fixedTimeOffset on the SPEED-SCALED state clock.
+            // Convert source-clip seconds back to state seconds or 1.5x wind-up
+            // multiplies the trim too, skipping early hit events on short attacks.
+            _animator.CrossFadeInFixedTime(stateHash, _attackBlendIn, _overrideLayerIndex, trimSeconds / windupSpeed);
 
             _phase = AttackPhase.Windup;
             _isHeavyAttack = isHeavy;
             _attackStateHash = stateHash;
             _attackStartFrame = Time.frameCount;
-            _animator.SetFloat(AttackSpeed, Mathf.Max(0.1f, _windupSpeed));
         }
 
         private bool IsAttackStateCurrent()
@@ -225,7 +235,17 @@ namespace BON
                 return;
 
             if (!IsAttackStateCurrent())
+            {
                 EndAttack();
+                return;
+            }
+
+            // Keep the hit window intact, then discard the idle recovery tail.
+            // A buffered combo gets first refusal via HandleBufferedAttack.
+            float recovery = Mathf.Max(MoveCancelDelay,
+                _isHeavyAttack ? _heavyRecoveryDuration : _recoveryDuration);
+            if (CanDodgeCancel && !HasBufferedAttack && Time.time - _recoveryStartedAt >= recovery)
+                playerAnimatorHandler.PlayTargetAnimation("Empty", false, true, RecoveryBlendOut);
         }
 
         private void OnDisable()
@@ -234,19 +254,26 @@ namespace BON
             EndAttack();
         }
 
+        private WeaponItem EquippedAttackWeapon(bool isLeft)
+        {
+            return (isLeft ? playerInventory.leftWeapon : playerInventory.rightWeapon) ?? playerInventory.unarmedWeapon;
+        }
+
         private void BufferAttack(bool isLeft, bool isHeavy)
         {
             _bufferedAttackAt = Time.time;
             _bufferedAttackIsLeft = isLeft;
             _bufferedAttackIsHeavy = isHeavy;
-            _bufferedWeapon = isLeft ? playerInventory.leftWeapon : playerInventory.rightWeapon;
+            _bufferedWeapon = EquippedAttackWeapon(isLeft);
         }
 
         // Fires an attack pressed during another action as soon as it can come out (combo window or free)
         public void HandleBufferedAttack()
         {
-            WeaponItem equipped = _bufferedAttackIsLeft ? playerInventory.leftWeapon : playerInventory.rightWeapon;
-            if (playerStats.isDead || equipped != _bufferedWeapon)
+            WeaponItem equipped = EquippedAttackWeapon(_bufferedAttackIsLeft);
+            bool selectedLeft = CombatInputRules.ResolveAttackHand(playerInventory.GetHandEquipment(playerInventory.rightWeapon),
+                playerInventory.GetHandEquipment(playerInventory.leftWeapon)) == AttackHand.Left;
+            if (playerStats.isDead || equipped == null || equipped != _bufferedWeapon || selectedLeft != _bufferedAttackIsLeft)
             {
                 _bufferedAttackAt = float.NegativeInfinity;
                 return;
@@ -353,10 +380,12 @@ namespace BON
         #region Input Actions
         public void HandleRBAction(float _holdDuration = 0)
         {
-            if (playerInventory.rightWeapon.isMeleeWeapon)
+            WeaponItem weapon = EquippedAttackWeapon(false);
+            if (weapon == null) return;
+            if (weapon.isMeleeWeapon || weapon.isShield)
             {
                 // perform a light attack if the timer ends between 0 and the decimal
-                if (_holdDuration > 0 && _holdDuration < playerInventory.rightWeapon.heavyAttackHoldTime)
+                if (_holdDuration > 0 && _holdDuration < weapon.heavyAttackHoldTime)
                 {
                     flag_HeavyAttack_Right = false;
                     PerformRBMeleeAction(flag_HeavyAttack_Right);
@@ -364,29 +393,29 @@ namespace BON
                 }
 
                 // perform a heavy attack if the timer is greater than the decimal
-                else if (_holdDuration >= playerInventory.rightWeapon.heavyAttackHoldTime)
+                else if (_holdDuration >= weapon.heavyAttackHoldTime)
                 {
-                    flag_HeavyAttack_Right = true;
+                    flag_HeavyAttack_Right = !weapon.isShield;
                     PerformRBMeleeAction(flag_HeavyAttack_Right);
                     flag_HeavyAttack_Right = false;
                     inputManager.timer_RB_Input = 0;
                 }
             }
 
-            if (playerInventory.rightWeapon.isSpellCaster ||
-                playerInventory.rightWeapon.isFaithCaster ||
-                playerInventory.rightWeapon.isPyroCaster)
+            if (weapon.isSpellCaster || weapon.isFaithCaster || weapon.isPyroCaster)
             {
-                PerformRBMagicAction(playerInventory.rightWeapon);
+                PerformRBMagicAction(weapon);
             }
         }
 
         public void HandleLBAction(float _holdDuration = 0)
         {
-            if (playerInventory.leftWeapon.isMeleeWeapon)
+            WeaponItem weapon = EquippedAttackWeapon(true);
+            if (weapon == null) return;
+            if (weapon.isMeleeWeapon || weapon.isShield)
             {
                 // perform a light attack if the timer ends between 0 and the decimal
-                if (_holdDuration > 0 && _holdDuration < playerInventory.leftWeapon.heavyAttackHoldTime)
+                if (_holdDuration > 0 && _holdDuration < weapon.heavyAttackHoldTime)
                 {
                     flag_HeavyAttack_Left = false;
                     PerformLBMeleeAction(flag_HeavyAttack_Left);
@@ -394,7 +423,7 @@ namespace BON
                 }
 
                 // perform a heavy attack if the timer is greater than the decimal
-                else if (_holdDuration >= playerInventory.leftWeapon.heavyAttackHoldTime)
+                else if (_holdDuration >= weapon.heavyAttackHoldTime)
                 {
                     flag_HeavyAttack_Left = true;
                     PerformLBMeleeAction(flag_HeavyAttack_Left);
@@ -403,11 +432,9 @@ namespace BON
                 }
             }
 
-            if (playerInventory.leftWeapon.isSpellCaster ||
-                playerInventory.leftWeapon.isFaithCaster ||
-                playerInventory.leftWeapon.isPyroCaster)
+            if (weapon.isSpellCaster || weapon.isFaithCaster || weapon.isPyroCaster)
             {
-                // PerformLBMagicAction(playerInventory.leftWeapon);
+                PerformRBMagicAction(weapon);
             }
         }
 
@@ -434,10 +461,12 @@ namespace BON
         private void PerformRBMeleeAction(bool _isHeavyAttack)
         {
             if (playerStats.isDead || playerManager.isAirborne) return;
-            if (CanChain(playerInventory.rightWeapon, false))
+            WeaponItem weapon = EquippedAttackWeapon(false);
+            if (weapon == null) return;
+            if (CanChain(weapon, false))
             {
                 inputManager.flag_Combo = true;
-                HandleWeaponCombo(playerInventory.rightWeapon, false);
+                HandleWeaponCombo(weapon, false);
                 inputManager.flag_Combo = false;
             }
 
@@ -450,12 +479,11 @@ namespace BON
                     return;
                 }
 
-                if (_isHeavyAttack && !playerInventory.rightWeapon.isTwoHand &&
-                    !string.IsNullOrEmpty(playerInventory.rightWeapon.OH_Heavy_Attack_01))
-                    HandleHeavyAttack(playerInventory.rightWeapon);
+                if (_isHeavyAttack && !weapon.isTwoHand && !string.IsNullOrEmpty(weapon.OH_Heavy_Attack_01))
+                    HandleHeavyAttack(weapon);
 
                 else
-                    HandleLightAttack(playerInventory.rightWeapon);
+                    HandleLightAttack(weapon);
             }
         }
 
@@ -490,10 +518,12 @@ namespace BON
         private void PerformLBMeleeAction(bool _isHeavyAttack)
         {
             if (playerStats.isDead || playerManager.isAirborne) return;
-            if (CanChain(playerInventory.leftWeapon, true))
+            WeaponItem weapon = EquippedAttackWeapon(true);
+            if (weapon == null) return;
+            if (CanChain(weapon, true))
             {
                 inputManager.flag_Combo = true;
-                HandleWeaponCombo(playerInventory.leftWeapon, true);
+                HandleWeaponCombo(weapon, true);
                 inputManager.flag_Combo = false;
             }
 
@@ -507,7 +537,7 @@ namespace BON
                 }
 
                 // No left-hand heavy clip exists yet; a held input must not silently do nothing.
-                HandleLightAttack(playerInventory.leftWeapon, true);
+                HandleLightAttack(weapon, true);
             }
         }
 
@@ -552,21 +582,19 @@ namespace BON
             if (playerStats.isDead || playerManager.isAirborne || _animator.GetBool("isInteracting"))
                 hand = BlockingHand.None;
 
-            bool right = hand == BlockingHand.Right;
-            bool left = hand == BlockingHand.Left;
-            bool changed = playerManager.isBlockingRightHand != right || playerManager.isBlockingLeftHand != left;
+            bool right = hand == BlockingHand.Right || hand == BlockingHand.Both;
+            bool left = hand == BlockingHand.Left || hand == BlockingHand.Both;
+            bool twoHanded = hand == BlockingHand.TwoHanded;
             playerManager.isBlockingRightHand = right;
             playerManager.isBlockingLeftHand = left;
-            playerManager.isBlockingTwoHand = false;
-            playerManager.isBlocking = right || left;
+            playerManager.isBlockingTwoHand = twoHanded;
+            playerManager.isBlocking = right || left || twoHanded;
             _animator.SetBool("isBlockingRightHand", right);
             _animator.SetBool("isBlockingLeftHand", left);
-            _animator.SetBool("isBlockingTwoHand", false);
-
-            // Reuse the occupied hand's existing guard start/loop/end states.
-            // Do not restart the start clip on every frame of a held button.
-            if (changed && hand != BlockingHand.None)
-                playerAnimatorHandler.PlayTargetAnimation(right ? "Block_Shield_Right_Start" : "Block_Shield_Left_Start", false, true);
+            _animator.SetBool("isBlockingTwoHand", twoHanded);
+            playerAnimatorHandler.SetGuardPose(hand,
+                playerInventory.rightWeapon != null && playerInventory.rightWeapon.isShield,
+                playerInventory.leftWeapon != null && playerInventory.leftWeapon.isShield);
         }
         #endregion
 

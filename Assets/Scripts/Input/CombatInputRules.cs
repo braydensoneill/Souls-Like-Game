@@ -1,22 +1,32 @@
 namespace BON
 {
     public enum HandEquipment { Empty, OneHanded, Shield, TwoHanded, Bow }
-    public enum BlockingHand { None, Right, Left }
+    public enum BlockingHand { None, Right, Left, Both, TwoHanded }
+    public enum AttackHand { Right, Left }
 
     public static class CombatInputRules
     {
-        public static BlockingHand ResolveBlock(HandEquipment right, HandEquipment left, bool rightHeld, bool leftHeld)
+        public static AttackHand ResolveAttackHand(HandEquipment right, HandEquipment left)
         {
-            // Dedicated shield controls take precedence. With two shields, left wins.
-            if (left == HandEquipment.Shield && leftHeld) return BlockingHand.Left;
-            if (right == HandEquipment.Shield && rightHeld) return BlockingHand.Right;
+            // Prefer an actual weapon over a shield; dual weapons use the main hand.
+            if (right != HandEquipment.Empty && right != HandEquipment.Shield) return AttackHand.Right;
+            if (left != HandEquipment.Empty && left != HandEquipment.Shield) return AttackHand.Left;
+            if (right == HandEquipment.Shield) return AttackHand.Right;
+            if (left == HandEquipment.Shield) return AttackHand.Left;
+            return AttackHand.Right; // Unarmed attack profile.
+        }
 
-            // The empty hand's control guards using the only occupied, one-handed weapon.
-            if (left == HandEquipment.Empty && right == HandEquipment.OneHanded && leftHeld)
-                return BlockingHand.Right;
-            if (right == HandEquipment.Empty && left == HandEquipment.OneHanded && rightHeld)
-                return BlockingHand.Left;
-            return BlockingHand.None;
+        public static BlockingHand ResolveBlock(HandEquipment right, HandEquipment left, bool blockHeld)
+        {
+            if (!blockHeld) return BlockingHand.None;
+            if (right == HandEquipment.Shield && left == HandEquipment.Shield) return BlockingHand.Both;
+            if (right == HandEquipment.Shield) return BlockingHand.Right;
+            if (left == HandEquipment.Shield) return BlockingHand.Left;
+            if (right == HandEquipment.TwoHanded || left == HandEquipment.TwoHanded) return BlockingHand.TwoHanded;
+            if (right != HandEquipment.Empty && left != HandEquipment.Empty) return BlockingHand.Both;
+            if (right != HandEquipment.Empty) return BlockingHand.Right;
+            if (left != HandEquipment.Empty) return BlockingHand.Left;
+            return BlockingHand.Both; // Empty hands can guard and use block+jump too.
         }
     }
 }

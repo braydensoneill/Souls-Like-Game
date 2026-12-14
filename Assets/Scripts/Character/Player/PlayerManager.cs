@@ -94,10 +94,12 @@ namespace BON
             playerLocomotion.HandleActionCancel();
             playerAnimatorHandler.UpdateStandingJumpPose(delta);
             playerLocomotion.UpdateLocomotionAnimation();
+            playerAnimatorHandler.UpdateGuardPresentation(delta);
 
             // Draw weapons for camera-relative (combat) movement, put them away for free movement.
             // Runs after input: acting hands draw immediately; free arms animate their transfer.
             playerWeaponSlotManager.SetSheathed(!playerLocomotion.isStrafing);
+            playerAnimatorHandler.UpdateAttackCharge(delta);
 
             playerStats.PassiveRegenerateHealth();
             playerStats.PassiveRegenerateStamina();

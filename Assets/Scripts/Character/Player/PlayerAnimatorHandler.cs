@@ -8,6 +8,7 @@ namespace BON
     {
         private PlayerManager playerManager;
         private PlayerStats playerStats;
+        private PlayerInventory playerInventory;
         private InputManager inputManager;
         private PlayerLocomotion playerLocomotion;
         private RagdollController ragdollController;
@@ -18,6 +19,23 @@ namespace BON
 
         [Header("Locomotion Blending")]
         [Min(0)] [SerializeField] private float _locomotionDampTime = 0.08f;
+
+        [Header("Heavy Charge Presentation")]
+        [Min(0.01f)] [SerializeField] private float _chargeBlendTime = 0.07f;
+        private int _chargeLayer = -1;
+        private float _chargeClipLength;
+        private WeaponItem _chargeWeapon;
+        private bool _chargeHeld;
+        private float _chargeHeldSeconds;
+        private float _chargeSourceTime;
+        private float _chargeReleaseUntil;
+        private static readonly int ChargePoseTime = Animator.StringToHash("ChargePoseTime");
+
+        [Header("Guard Presentation")]
+        [Min(0.01f)] [SerializeField] private float _guardBlendTime = 0.1f;
+        private int _guardRightLayer = -1, _guardLeftLayer = -1, _guardTwoHandLayer = -1;
+        private int _guardRightHash, _guardLeftHash;
+        private BlockingHand _guardHand;
 
         [Header("Airborne Pose")]
         [Tooltip("Normalized time in the Jump clip shown while rising fast")]
@@ -31,6 +49,8 @@ namespace BON
         [Tooltip("Downward speed (m/s) at which the falling pose is fully reached")]
         [SerializeField] private float _airPoseFallSpeed = 8f;
         private bool _standingJump;
+        private bool _runningJump;
+        private bool _runningLanding;
         private float _standingLaunchSpeed;
         private float _standingPose;
         private float _standingPoseTarget;
@@ -42,9 +62,9 @@ namespace BON
         [Range(0.08f, 0.25f)] [SerializeField] private float _standingLandingBlend = 0.16f;
         private static readonly int StandingAirTime = Animator.StringToHash("StandingAirTime");
         [Header("Adaptive Jump Arms")]
-        [Tooltip("How much to blend toward a neutral arms-down pose on short jumps; the remaining weight preserves jump motion. " +
-                 "The jump clip's own swing timing is kept, only its amplitude is scaled")]
-        [Range(0, 1)] [SerializeField] private float _shortJumpArmReduction = 0.55f;
+        [Tooltip("Neutral-pose weight on short jumps. The default keeps 35% of the jump's authored arm swing " +
+             "for a restrained lift and settle; higher values suppress more motion")]
+        [Range(0, 1)] [SerializeField] private float _shortJumpArmReduction = 0.65f;
         [Tooltip("Time to smoothly react to a change in expected fall height/airtime")]
         [Min(0.01f)] [SerializeField] private float _jumpArmBlendTime = 0.06f;
         private int _jumpArmsLayer = -1;
@@ -68,6 +88,7 @@ namespace BON
         {
             playerManager = GetComponentInParent<PlayerManager>();
             playerStats = GetComponentInParent<PlayerStats>();
+            playerInventory = GetComponentInParent<PlayerInventory>();
             animator = GetComponent<Animator>();
             // OnAnimatorMove owns displacement. Do not toggle applyRootMotion per action:
             // changing it reinitializes the Animator and can disrupt blends.
@@ -86,6 +107,15 @@ namespace BON
             _jumpSpeedHash = Animator.StringToHash("JumpSpeed");
             _jumpArmsLayer = animator.GetLayerIndex("Standing Jump Arms");
             _jumpOverrideLayer = animator.GetLayerIndex("Override");
+            _chargeLayer = animator.GetLayerIndex("Heavy Charge");
+            _guardRightLayer = animator.GetLayerIndex("Guard Right");
+            _guardLeftLayer = animator.GetLayerIndex("Guard Left");
+            _guardTwoHandLayer = animator.GetLayerIndex("Guard Two-Handed");
+            int legacyGuard = animator.GetLayerIndex("Upper Body");
+            if (legacyGuard >= 0 && _guardRightLayer >= 0 && _guardLeftLayer >= 0)
+                animator.SetLayerWeight(legacyGuard, 0f);
+            foreach (AnimationClip clip in animator.runtimeAnimatorController.animationClips)
+                if (clip.name == ChargeAnimationRules.PreviewClipName) _chargeClipLength = clip.length;
 
             if (animator.isHuman)
             {
@@ -124,6 +154,8 @@ namespace BON
         {
             _standingJump = _standingLanding = false;
             if (animator != null) SetJumpArmWeight(0f);
+            ClearAttackCharge();
+            ClearGuardPresentation();
         }
 
         // Runs after the Animator has posed the skeleton, so the lean is layered on top of the Land animation
@@ -153,11 +185,137 @@ namespace BON
             animator.SetFloat(horizontal, isSprinting ? 0f : horizontalMovement, _locomotionDampTime, Time.deltaTime);
         }
 
+        public void SetGuardPose(BlockingHand hand, bool rightShield, bool leftShield)
+        {
+            _guardHand = hand;
+            if (hand != BlockingHand.None) ClearAttackCharge();
+            if (hand == BlockingHand.Right || hand == BlockingHand.Both)
+                SelectGuardState(_guardRightLayer, "Guard Right.", rightShield, ref _guardRightHash);
+            if (hand == BlockingHand.Left || hand == BlockingHand.Both)
+                SelectGuardState(_guardLeftLayer, "Guard Left.", leftShield, ref _guardLeftHash);
+        }
+
+        private void SelectGuardState(int layer, string prefix, bool shield, ref int previous)
+        {
+            if (animator == null || layer < 0) return;
+            int hash = Animator.StringToHash(prefix + (shield ? "Shield" : "Weapon"));
+            if (hash == previous) return;
+            animator.CrossFadeInFixedTime(hash, _guardBlendTime, layer);
+            previous = hash;
+        }
+
+        public bool IsGuardPoseActive(bool isLeft)
+        {
+            int layer = isLeft ? _guardLeftLayer : _guardRightLayer;
+            return animator != null && ((layer >= 0 && animator.GetLayerWeight(layer) > 0.01f) ||
+                (_guardTwoHandLayer >= 0 && animator.GetLayerWeight(_guardTwoHandLayer) > 0.01f));
+        }
+
+        private void ClearGuardPresentation()
+        {
+            _guardHand = BlockingHand.None;
+            if (animator == null) return;
+            if (_guardRightLayer >= 0) animator.SetLayerWeight(_guardRightLayer, 0f);
+            if (_guardLeftLayer >= 0) animator.SetLayerWeight(_guardLeftLayer, 0f);
+            if (_guardTwoHandLayer >= 0) animator.SetLayerWeight(_guardTwoHandLayer, 0f);
+        }
+
+        public void UpdateGuardPresentation(float delta)
+        {
+            if (playerStats.isDead || playerManager.isAirborne || !animator.enabled || animator.GetBool("isInteracting"))
+            {
+                ClearGuardPresentation();
+                return;
+            }
+            float blend = 1f - Mathf.Exp(-Mathf.Max(0f, delta) / Mathf.Max(0.01f, _guardBlendTime));
+            BlendGuard(_guardRightLayer, _guardHand == BlockingHand.Right || _guardHand == BlockingHand.Both, blend);
+            BlendGuard(_guardLeftLayer, _guardHand == BlockingHand.Left || _guardHand == BlockingHand.Both, blend);
+            BlendGuard(_guardTwoHandLayer, _guardHand == BlockingHand.TwoHanded, blend);
+        }
+
+        private void BlendGuard(int layer, bool active, float blend)
+        {
+            if (layer >= 0) animator.SetLayerWeight(layer, Mathf.Lerp(animator.GetLayerWeight(layer), active ? 1f : 0f, blend));
+        }
+
+        public void SetAttackChargeIntent(WeaponItem weapon, bool held, float heldSeconds)
+        {
+            if (_chargeWeapon != weapon) ClearAttackCharge();
+            _chargeWeapon = weapon;
+            _chargeHeld = held;
+            _chargeHeldSeconds = Mathf.Max(0f, heldSeconds);
+        }
+
+        public void ClearAttackCharge()
+        {
+            _chargeWeapon = null;
+            _chargeHeld = false;
+            _chargeHeldSeconds = _chargeSourceTime = _chargeReleaseUntil = 0f;
+            if (animator != null && _chargeLayer >= 0) animator.SetLayerWeight(_chargeLayer, 0f);
+        }
+
+        private bool CanPresentCharge => _chargeLayer >= 0 && _chargeClipLength > 0f &&
+            _chargeWeapon != null && _chargeWeapon == playerInventory.rightWeapon &&
+            _chargeWeapon.isMeleeWeapon && !_chargeWeapon.isTwoHand && !_chargeWeapon.isShield &&
+            _chargeWeapon.heavyAttackHoldTime > 0f &&
+            _chargeWeapon.OH_Sword_Light_Attack_Right_01 == ChargeAnimationRules.PreviewSourceAttackName &&
+            _chargeWeapon.OH_Heavy_Attack_01 == ChargeAnimationRules.HeavyAttackName;
+
+        public bool IsChargingHeavyAttack => _chargeHeld && CanPresentCharge && animator.enabled &&
+            !playerStats.isDead && playerStats.stamina_Current > 0f && !playerManager.isAirborne &&
+            !playerManager.isBlocking && !animator.GetBool("isInteracting") &&
+            ChargeAnimationRules.Progress(_chargeHeldSeconds, _chargeWeapon.heavyAttackHoldTime) > 0f;
+
+        public bool IsHeavyChargeReady => IsChargingHeavyAttack && _chargeHeldSeconds >= _chargeWeapon.heavyAttackHoldTime;
+
+        public void UpdateAttackCharge(float delta)
+        {
+            if (_chargeLayer < 0) return;
+            if (playerStats.isDead || !animator.enabled || playerManager.isAirborne || playerManager.isBlocking)
+            {
+                ClearAttackCharge();
+                return;
+            }
+            // Keep the held pose beneath the attack's entry blend, then discard it
+            // once the full-body action has taken over. No return-to-idle hitch.
+            if (_chargeReleaseUntil > Time.time && playerAttacker.IsAttacking) return;
+            if (animator.GetBool("isInteracting"))
+            {
+                ClearAttackCharge();
+                return;
+            }
+            float target = 0f;
+            if (IsChargingHeavyAttack)
+            {
+                _chargeSourceTime = ChargeAnimationRules.PoseSeconds(_chargeHeldSeconds, _chargeWeapon.heavyAttackHoldTime);
+                animator.SetFloat(ChargePoseTime, _chargeSourceTime / _chargeClipLength);
+                target = 1f;
+            }
+            float blend = 1f - Mathf.Exp(-Mathf.Max(0f, delta) / Mathf.Max(0.01f, _chargeBlendTime));
+            animator.SetLayerWeight(_chargeLayer, Mathf.Lerp(animator.GetLayerWeight(_chargeLayer), target, blend));
+        }
+
+        public float PrepareChargeRelease(WeaponItem weapon, string attackState, float blendSeconds)
+        {
+            if (!CanPresentCharge || _chargeWeapon != weapon || !_chargeHeld || animator.GetLayerWeight(_chargeLayer) < 0.05f)
+                return 0f;
+            _chargeHeld = false;
+            _chargeReleaseUntil = Time.time + Mathf.Max(0f, blendSeconds);
+            // Pose time belongs to the LIGHT clip. Never reuse that time as an
+            // offset into a different heavy/combo clip; blend to its normal entry.
+            return attackState == ChargeAnimationRules.PreviewSourceAttackName ? _chargeSourceTime : 0f;
+        }
+
         public override void PlayTargetAnimation(string targetAnim, bool isInteracting, bool canRotate = false,
             float transitionDuration = 0.2f, float normalizedTimeOffset = float.NegativeInfinity)
         {
+            if (targetAnim != "Roll" && playerLocomotion != null) playerLocomotion.EndRollMotion();
+            if (isInteracting) ClearGuardPresentation();
+            if (targetAnim != "Land" && playerLocomotion != null)
+                playerLocomotion.InterruptLandingRecovery();
+            ClearAttackCharge();
             _standingLanding = false;
-            if (targetAnim != "Jump_Standing")
+            if (targetAnim != "Jump_Standing" && targetAnim != "Jump_Running")
             {
                 _standingJump = false;
                 SetJumpArmWeight(0f);
@@ -199,15 +357,17 @@ namespace BON
             PlayTargetAnimation(stateName, true, false, 0.1f);
         }
 
-        public void PlayStandingJump(float launchSpeed, float gravity)
+        public void PlayStandingJump(float launchSpeed, float gravity, bool running = false)
         {
             _standingJump = true;
+            _runningJump = running;
             _standingLaunchSpeed = launchSpeed;
             _standingPose = _standingPoseTarget = 0f;
             animator.SetFloat(StandingAirTime, 0f);
+            // Match the idle hop exactly; only sprint jumps select a takeoff foot.
             animator.SetBool(_airMirrorHash, false);
             animator.SetBool(_isLandingSoonHash, false);
-            PlayTargetAnimation("Jump_Standing", true, false, 0.08f);
+            PlayTargetAnimation(running ? "Jump_Running" : "Jump_Standing", true, false, 0.12f);
             float g = Mathf.Max(0.01f, gravity);
             UpdateStandingJumpExtent(launchSpeed * launchSpeed / (2f * g), 2f * launchSpeed / g);
             if (_jumpArmsLayer >= 0)
@@ -219,8 +379,11 @@ namespace BON
 
         public void UpdateStandingJumpExtent(float fallHeight, float expectedFlightTime)
         {
+            // Running, walking and idle use the same hop and restrained arm blend.
             float intensity = JumpAnimationRules.JumpArmIntensity(fallHeight, expectedFlightTime);
-            _jumpArmTarget = Mathf.Clamp01(_shortJumpArmReduction) * (1f - intensity);
+            // Longer drops may open the arms slightly, but must not restore the
+            // rejected overhead/flapping pose on ordinary non-sprint jumps.
+            _jumpArmTarget = Mathf.Clamp01(_shortJumpArmReduction) * Mathf.Lerp(1f, 0.8f, intensity);
         }
 
         private void SetJumpArmWeight(float weight)
@@ -235,12 +398,14 @@ namespace BON
                 ? animator.GetNextAnimatorStateInfo(_jumpOverrideLayer)
                 : animator.GetCurrentAnimatorStateInfo(_jumpOverrideLayer);
             return state.IsName("Override.Jump_Standing") || state.IsName("Override.Airborne_Standing") ||
-                state.IsName("Override.Fall_Standing");
+                state.IsName("Override.Fall_Standing") || state.IsName("Override.Jump_Running") ||
+                state.IsName("Override.Airborne_Running") || state.IsName("Override.Fall_Running");
         }
 
         public void FinishJumpAnimation()
         {
             bool standing = _standingJump;
+            _runningLanding = _runningJump;
             _landingArmWeight = _jumpArmsLayer >= 0 ? animator.GetLayerWeight(_jumpArmsLayer) : 0f;
             _standingJump = false;
             PlayTargetAnimation("Empty", false, true, standing ? _standingLandingBlend : 0.2f);
@@ -270,7 +435,7 @@ namespace BON
             if (_standingLanding)
             {
                 _standingLandingElapsed += delta;
-                _standingPose = JumpAnimationRules.LandingPose(_standingContactPose, _standingLandingElapsed, _standingLandingBlend);
+                _standingPose = JumpAnimationRules.LandingPose(_standingContactPose, _standingLandingElapsed, _standingLandingBlend, _runningLanding);
                 animator.SetFloat(StandingAirTime, _standingPose);
                 SetJumpArmWeight(_landingArmWeight * (1f - Mathf.SmoothStep(0f, 1f,
                     _standingLandingElapsed / Mathf.Max(0.01f, _standingLandingBlend))));
@@ -304,7 +469,7 @@ namespace BON
         {
             if (_standingJump)
             {
-                _standingPoseTarget = JumpAnimationRules.StandingPose(_standingLaunchSpeed, verticalVelocity, groundProximity);
+                _standingPoseTarget = JumpAnimationRules.StandingPose(_standingLaunchSpeed, verticalVelocity, groundProximity, _runningJump);
                 animator.SetFloat(_verticalVelocityHash, verticalVelocity);
                 animator.SetBool(_isLandingSoonHash, landingSoon);
                 return;
@@ -403,9 +568,12 @@ namespace BON
             if (playerManager.isAirborne)
                 return;
 
-            // Melee translation belongs to the ground motor, not the clip's lunge.
+            // Planted melee: neither input nor a clip lunge may move the capsule.
             if (playerAttacker != null && playerAttacker.IsAttacking)
+            {
+                playerLocomotion.StopForAttack();
                 return;
+            }
 
             float _delta = Time.deltaTime;
             if (_delta <= 0)
@@ -417,7 +585,7 @@ namespace BON
             _deltaPosition.y = 0;
 
             // Root motion, plus any momentum a stumbling landing couldn't absorb so the player skids forward
-            Vector3 _velocity = _deltaPosition / _delta + playerLocomotion.landingCarryVelocity;
+            Vector3 _velocity = playerLocomotion.GetActionRootMotionVelocity(_deltaPosition, _delta);
             playerLocomotion.rigidbody.linearVelocity = _velocity;
         }
     }

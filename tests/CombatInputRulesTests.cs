@@ -7,47 +7,60 @@ public static class CombatInputRulesTests
     {
         var cases = new[]
         {
-            (HandEquipment.OneHanded, HandEquipment.Empty, false, true, BlockingHand.Right),
-            (HandEquipment.OneHanded, HandEquipment.Empty, true, false, BlockingHand.None),
-            (HandEquipment.OneHanded, HandEquipment.Empty, true, true, BlockingHand.Right),
-            (HandEquipment.Empty, HandEquipment.OneHanded, true, false, BlockingHand.Left),
-            (HandEquipment.Empty, HandEquipment.OneHanded, false, true, BlockingHand.None),
-            (HandEquipment.Empty, HandEquipment.OneHanded, true, true, BlockingHand.Left),
-            (HandEquipment.OneHanded, HandEquipment.Shield, false, true, BlockingHand.Left),
-            (HandEquipment.Shield, HandEquipment.OneHanded, true, false, BlockingHand.Right),
-            (HandEquipment.OneHanded, HandEquipment.Shield, true, true, BlockingHand.Left),
-            (HandEquipment.Shield, HandEquipment.OneHanded, true, true, BlockingHand.Right),
-            (HandEquipment.OneHanded, HandEquipment.OneHanded, true, true, BlockingHand.None),
-            (HandEquipment.Empty, HandEquipment.Empty, true, true, BlockingHand.None),
-            (HandEquipment.TwoHanded, HandEquipment.Empty, false, true, BlockingHand.None),
-            (HandEquipment.Empty, HandEquipment.TwoHanded, true, false, BlockingHand.None),
-            (HandEquipment.Bow, HandEquipment.Empty, false, true, BlockingHand.None),
-            (HandEquipment.Empty, HandEquipment.Bow, true, false, BlockingHand.None),
-            (HandEquipment.Shield, HandEquipment.Shield, true, true, BlockingHand.Left),
-            (HandEquipment.Shield, HandEquipment.Empty, true, false, BlockingHand.Right),
-            (HandEquipment.Empty, HandEquipment.Shield, false, true, BlockingHand.Left)
+            (HandEquipment.OneHanded, HandEquipment.Empty, BlockingHand.Right),
+            (HandEquipment.Empty, HandEquipment.OneHanded, BlockingHand.Left),
+            (HandEquipment.OneHanded, HandEquipment.Shield, BlockingHand.Left),
+            (HandEquipment.Shield, HandEquipment.OneHanded, BlockingHand.Right),
+            (HandEquipment.OneHanded, HandEquipment.OneHanded, BlockingHand.Both),
+            (HandEquipment.Empty, HandEquipment.Empty, BlockingHand.Both),
+            (HandEquipment.TwoHanded, HandEquipment.Empty, BlockingHand.TwoHanded),
+            (HandEquipment.Empty, HandEquipment.TwoHanded, BlockingHand.TwoHanded),
+            (HandEquipment.Bow, HandEquipment.Empty, BlockingHand.Right),
+            (HandEquipment.Empty, HandEquipment.Bow, BlockingHand.Left),
+            (HandEquipment.Shield, HandEquipment.Shield, BlockingHand.Both),
+            (HandEquipment.Shield, HandEquipment.Empty, BlockingHand.Right),
+            (HandEquipment.Empty, HandEquipment.Shield, BlockingHand.Left)
         };
         int count = 0;
         foreach (var c in cases)
         {
-            var actual = CombatInputRules.ResolveBlock(c.Item1, c.Item2, c.Item3, c.Item4);
-            if (actual != c.Item5) throw new Exception($"Case {count}: expected {c.Item5}, got {actual}");
+            var actual = CombatInputRules.ResolveBlock(c.Item1, c.Item2, true);
+            if (actual != c.Item3) throw new Exception($"Case {count}: expected {c.Item3}, got {actual}");
             count++;
         }
         // Release must drop guarding for every possible equipment pairing.
         foreach (HandEquipment right in Enum.GetValues(typeof(HandEquipment)))
         foreach (HandEquipment left in Enum.GetValues(typeof(HandEquipment)))
         {
-            if (CombatInputRules.ResolveBlock(right, left, false, false) != BlockingHand.None)
+            if (CombatInputRules.ResolveBlock(right, left, false) != BlockingHand.None)
                 throw new Exception($"Release left a guard active: {right}/{left}");
             count++;
         }
         Console.WriteLine($"PASS: {count} combat-input routing cases (production implementation).");
+        var attacks = new[]
+        {
+            (HandEquipment.OneHanded, HandEquipment.Empty, AttackHand.Right),
+            (HandEquipment.Empty, HandEquipment.OneHanded, AttackHand.Left),
+            (HandEquipment.OneHanded, HandEquipment.OneHanded, AttackHand.Right),
+            (HandEquipment.Shield, HandEquipment.OneHanded, AttackHand.Left),
+            (HandEquipment.OneHanded, HandEquipment.Shield, AttackHand.Right),
+            (HandEquipment.TwoHanded, HandEquipment.Empty, AttackHand.Right),
+            (HandEquipment.Empty, HandEquipment.Bow, AttackHand.Left),
+            (HandEquipment.Empty, HandEquipment.Shield, AttackHand.Left),
+            (HandEquipment.Shield, HandEquipment.Empty, AttackHand.Right),
+            (HandEquipment.Shield, HandEquipment.Shield, AttackHand.Right),
+            (HandEquipment.Empty, HandEquipment.Empty, AttackHand.Right)
+        };
+        foreach (var attack in attacks)
+            Check(CombatInputRules.ResolveAttackHand(attack.Item1, attack.Item2) == attack.Item3, "Primary attack selected the wrong hand.");
+        Console.WriteLine("PASS: 11 hand-independent primary attack cases.");
         TestEquipmentTransitions();
         TestEquipmentSelection();
         TestJumpAnimationSelection();
         TestStandingJumpPose();
         TestAdaptiveJumpArms();
+        TestAttackTrimming();
+        TestChargePresentation();
     }
 
     private static void Check(bool condition, string message)
@@ -174,8 +187,67 @@ public static class CombatInputRulesTests
         Console.WriteLine("PASS: adaptive jump-arm height/time blending and ballistic flight prediction.");
     }
 
+    private static void TestChargePresentation()
+    {
+        Check(ChargeAnimationRules.Progress(.05f, .65f) == 0f, "Quick taps must not flash a charge pose.");
+        Check(ChargeAnimationRules.Progress(.65f, .65f) == 1f, "Readiness must match the weapon threshold.");
+        Check(ChargeAnimationRules.Progress(5f, .65f) == 1f, "Holding after ready must stay bounded.");
+        Check(ChargeAnimationRules.Progress(1f, 0f) == 0f, "Instant-heavy weapons have no charging phase.");
+        float previous = 0f;
+        for (int i = 0; i <= 65; i++)
+        {
+            float progress = ChargeAnimationRules.Progress(i / 100f, .65f);
+            Check(progress >= previous && progress <= 1f, "Charge buildup must be monotonic.");
+            previous = progress;
+        }
+        float ready = ChargeAnimationRules.ReadyPoseSeconds;
+        Check(Math.Abs(ChargeAnimationRules.PoseSeconds(.65f, .65f) - ready) < .00001f, "Threshold must reach the ready pose.");
+        Check(ChargeAnimationRules.PoseSeconds(.71f, .65f) > ready, "Readiness should give one small settling cue.");
+        Check(Math.Abs(ChargeAnimationRules.PoseSeconds(3f, .65f) - ready) < .00001f, "Ready must settle, not repeatedly shake.");
+        Check(ChargeAnimationRules.PoseSeconds(.71f, .65f) < .33333334f, "Light charge pose stays before the first light-hit event.");
+        float lightEntry = AttackAnimationRules.TrimStartSeconds(.15f, 1.4333333f, .33333334f, 30f, .07f, 1.5f);
+        Check(ChargeAnimationRules.PoseSeconds(.71f, .65f) <= lightEntry, "Readiness pulse must not pass the light attack's safe release entry.");
+        float start = AttackAnimationRules.ClampStartSeconds(.49f, .5f, 60f, .07f, 1.5f);
+        Check((.5f - start) / 1.5f >= .07f, "Prepared charge release must still protect the entry blend and first hit.");
+        Console.WriteLine("PASS: charge anticipation, tap suppression, exact threshold, settling cue and safe release.");
+    }
+
+    private static void TestAttackTrimming()
+    {
+        // Actual clip lengths and first events for OH1, OH2, heavy, TH1 and TH2.
+        float[] lengths = { 1.4333333f, 1.5333334f, 1.5f, 1.8666668f, 2.0333335f };
+        float[] events = { 0.33333334f, 0.33333334f, 0.5f, 0.5f, 0.43333334f };
+        float[] sampleRates = { 30f, 30f, 60f, 30f, 30f };
+        for (int i = 0; i < lengths.Length; i++)
+        {
+            float trim = AttackAnimationRules.TrimStartSeconds(0.15f, lengths[i], events[i], sampleRates[i], 0.07f, 1.5f);
+            float hitDelay = (events[i] - trim) / 1.5f;
+            Check(trim > 0 && trim < events[i], "Trim must remove dead wind-up without skipping any event.");
+            Check(hitDelay >= 0.07f && hitDelay < 0.19f, "Hit must land after blend-in and stay responsive.");
+        }
+        Check(AttackAnimationRules.TrimStartSeconds(1f, 1f, 0f, 60f, .07f, 1.5f) == 0f, "An event at clip start forbids trimming.");
+        Check(AttackAnimationRules.TrimStartSeconds(-1f, 1f, .5f, 60f, .07f, 1.5f) == 0f, "Negative trim must clamp to zero.");
+        Check(AttackAnimationRules.TrimStartSeconds(1f, 1f, .8f, 60f, 0f, 1f) == .2f, "Trim fraction must remain bounded.");
+        Check(AttackAnimationRules.TrimStartSeconds(.2f, 1f, .1f, 0f, .07f, 1.5f) == 0f, "Missing sample rate must be conservative and finite.");
+        Console.WriteLine("PASS: event-safe attack trimming, entry-blend margin and responsive hit timing.");
+    }
+
     private static void TestStandingJumpPose()
     {
+        foreach (float velocity in new[] { 8f, 4f, 0f, -4f, -8f })
+        foreach (float proximity in new[] { 0f, .5f, 1f })
+            Check(JumpAnimationRules.StandingPose(8f, velocity, proximity, true) ==
+                JumpAnimationRules.StandingPose(8f, velocity, proximity, false),
+                "Running and idle jumps must sample the same hop pose throughout flight.");
+        Check(JumpAnimationRules.LandingPose(.9f, .08f, .16f, true) ==
+            JumpAnimationRules.LandingPose(.9f, .08f, .16f, false), "Running and idle landing timing must match.");
+        Check(!JumpAnimationRules.UseRunningJump(0f, 1f), "Idle uses the upright hop.");
+        Check(!JumpAnimationRules.UseRunningJump(1f, 1f), "Walking uses the upright hop.");
+        Check(JumpAnimationRules.UseRunningJump(5f, 1f), "Running retains its route while sharing the idle animation.");
+        Check(JumpAnimationRules.StandingPose(8f, 0f, 0f, true) == JumpAnimationRules.StandingApex, "Running apex uses the idle clip landmark.");
+        Check(JumpAnimationRules.StandingPose(8f, -8f, 0f, true) == JumpAnimationRules.StandingContact, "Running contact uses the idle clip landmark.");
+        Check(JumpAnimationRules.LandingPose(JumpAnimationRules.RunningContact, 1f, 0.16f, true) == 1f,
+            "Running landing must finish the shared hop's settling frames.");
         Check(JumpAnimationRules.StandingPose(8f, 8f, 0f) == 0f, "Launch must begin at trimmed takeoff, not a crouch.");
         Check(JumpAnimationRules.StandingPose(8f, 0f, 0f) == JumpAnimationRules.StandingApex, "Physics apex must match clip apex.");
         Check(JumpAnimationRules.StandingPose(8f, -8f, 0f) == JumpAnimationRules.StandingContact, "Descent must reach contact pose.");
