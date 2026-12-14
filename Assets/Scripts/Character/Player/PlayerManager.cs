@@ -39,11 +39,11 @@ namespace BON
         public bool isBlockingTwoHand;
 
         [Header("Combat State")]
-        [Tooltip("Out of combat, sprinting and jumping cost no stamina")]
+        [Tooltip("Whether a nearby enemy or recent damage currently keeps the player in combat")]
         public bool isInCombat;
         [Tooltip("Enemies targeting the player within this distance (metres) keep the player in combat")]
         [SerializeField] private float _combatRadius = 25f;
-        [Tooltip("Seconds combat lingers after the last threat, so a brief gap doesn't flip stamina costs on and off")]
+        [Tooltip("Seconds combat lingers after the last threat")]
         [SerializeField] private float _combatLingerTime = 4f;
         private float _lastCombatTime = float.NegativeInfinity;
 
@@ -103,7 +103,6 @@ namespace BON
             playerAnimatorHandler.UpdateAttackCharge(delta);
 
             playerStats.PassiveRegenerateHealth();
-            playerStats.PassiveRegenerateStamina();
             playerStats.PassiveRegenerateMana();
 
             CheckForInteractableObject();

@@ -120,6 +120,11 @@ namespace BON
             int stateHash = Animator.StringToHash("Override." + stateName);
             if (_overrideLayerIndex < 0 || !_animator.HasState(_overrideLayerIndex, stateHash))
                 return;
+            if (!playerLocomotion.TryStandForAction())
+            {
+                ClearBufferedAttack();
+                return;
+            }
 
             float chargedStart = playerAnimatorHandler.PrepareChargeRelease(weapon, stateName, _attackBlendIn);
             EndAttack();
@@ -296,10 +301,6 @@ namespace BON
 
         public void HandleWeaponCombo(WeaponItem weapon, bool isLeftAttack = false)
         {
-            // Unless the player has insufficient stamina
-            if (playerStats.stamina_Current <= 0)
-                return;
-
             if (inputManager.flag_Combo && CanDodgeCancel && weapon == _comboWeapon && isLeftAttack == _comboIsLeft)
             {
                 playerAnimatorHandler.animator.SetBool("canDoCombo", false);
@@ -331,10 +332,6 @@ namespace BON
 
         public void HandleLightAttack(WeaponItem weapon, bool isLeftAttack = false)
         {
-            // Unless the player has insufficient stamina
-            if (playerStats.stamina_Current <= 0)
-                return;
-
             playerWeaponSlotManager.attackingWeapon = weapon;
 
             if (weapon.isTwoHand)
@@ -360,10 +357,6 @@ namespace BON
 
         public void HandleHeavyAttack(WeaponItem weapon)
         {
-            // Unless the player has insufficient stamina
-            if (playerStats.stamina_Current <= 0)
-                return;
-
             playerWeaponSlotManager.attackingWeapon = weapon;
 
             if (weapon.isTwoHand)
@@ -579,7 +572,7 @@ namespace BON
         #region Defence Actions
         public bool TryParryFromGuard()
         {
-            if (playerStats.isDead || playerManager.isAirborne || playerStats.stamina_Current <= 0f ||
+            if (playerStats.isDead || playerManager.isAirborne ||
                 !playerManager.isBlocking || _animator.GetBool("isInteracting")) return false;
 
             // Use the equipped hand, not the item's historical main/off-hand label.
@@ -588,6 +581,7 @@ namespace BON
             string state = left ? "Parry_Parry_Left" : "Parry_Parry_Right";
             if (_overrideLayerIndex < 0 || !_animator.HasState(_overrideLayerIndex, Animator.StringToHash("Override." + state)))
                 return false;
+            if (!playerLocomotion.TryStandForAction()) return false;
 
             ClearBufferedAttack();
             playerWeaponSlotManager.CloseAllDamageColliders();
@@ -620,9 +614,8 @@ namespace BON
 
         public void AttemptBackStabOrParry()
         {
-            // Unless the player has insufficient stamina
-            if (playerStats.stamina_Current <= 0)
-                return;
+            if (playerStats.isDead || playerManager.isAirborne || _animator.GetBool("isInteracting")) return;
+            if (!playerLocomotion.TryStandForAction()) return;
 
             RaycastHit hit;
 

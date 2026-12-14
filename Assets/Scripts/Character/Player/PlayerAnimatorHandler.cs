@@ -19,6 +19,10 @@ namespace BON
 
         [Header("Locomotion Blending")]
         [Min(0)] [SerializeField] private float _locomotionDampTime = 0.08f;
+        [Min(0.01f)] [SerializeField] private float _crouchBlendTime = 0.18f;
+        private int _crouchLayer = -1;
+        private static readonly int CrouchHorizontal = Animator.StringToHash("CrouchHorizontal");
+        private static readonly int CrouchVertical = Animator.StringToHash("CrouchVertical");
 
         [Header("Heavy Charge Presentation")]
         [Min(0.01f)] [SerializeField] private float _chargeBlendTime = 0.07f;
@@ -36,6 +40,22 @@ namespace BON
         private int _guardRightLayer = -1, _guardLeftLayer = -1, _guardTwoHandLayer = -1;
         private int _guardRightHash, _guardLeftHash;
         private BlockingHand _guardHand;
+
+        [Header("Shield Guard Placement")]
+        [Tooltip("Shield centre height above the body centre. Follows crouching and gait bob. " +
+            "The default puts the rim at eye level so the player looks over it")]
+        [SerializeField] private float _shieldGuardHeight = 0.22f;
+        [Tooltip("How far in front of the body centre the shield is held")]
+        [SerializeField] private float _shieldGuardReach = 0.40f;
+        [Tooltip("Sideways offset toward the shield hand for a single shield")]
+        [SerializeField] private float _shieldGuardSideOffset = 0.06f;
+        [Tooltip("Sideways offset per shield when guarding with two shields, so they sit side by side")]
+        [SerializeField] private float _dualShieldSideOffset = 0.25f;
+        [Tooltip("Degrees the top of the shield leans back toward the player")]
+        [Range(0, 30)] [SerializeField] private float _shieldGuardBackTilt = 6f;
+        private static readonly int LeftShieldGuard = Animator.StringToHash("Guard Left.Shield");
+        private static readonly int RightShieldGuard = Animator.StringToHash("Guard Right.Shield");
+        private PlayerWeaponSlotManager _weaponSlots;
 
         [Header("Airborne Pose")]
         [Tooltip("Normalized time in the Jump clip shown while rising fast")]
@@ -97,6 +117,7 @@ namespace BON
             playerLocomotion = GetComponentInParent<PlayerLocomotion>();
             playerAttacker = GetComponent<PlayerAttacker>();
             ragdollController = GetComponentInParent<RagdollController>();
+            _weaponSlots = playerManager.GetComponentInChildren<PlayerWeaponSlotManager>();
 
             vertical = Animator.StringToHash("Vertical");
             horizontal = Animator.StringToHash("Horizontal");
@@ -108,6 +129,7 @@ namespace BON
             _jumpArmsLayer = animator.GetLayerIndex("Standing Jump Arms");
             _jumpOverrideLayer = animator.GetLayerIndex("Override");
             _chargeLayer = animator.GetLayerIndex("Heavy Charge");
+            _crouchLayer = animator.GetLayerIndex("Crouch Locomotion");
             _guardRightLayer = animator.GetLayerIndex("Guard Right");
             _guardLeftLayer = animator.GetLayerIndex("Guard Left");
             _guardTwoHandLayer = animator.GetLayerIndex("Guard Two-Handed");
@@ -157,11 +179,18 @@ namespace BON
             if (animator != null) SetJumpArmWeight(0f);
             ClearAttackCharge();
             ClearGuardPresentation();
+            if (animator != null && _crouchLayer >= 0) animator.SetLayerWeight(_crouchLayer, 0f);
         }
 
         // Runs after the Animator has posed the skeleton, so the lean is layered on top of the Land animation
         private void LateUpdate()
         {
+            if (animator != null && animator.enabled && animator.isHuman && playerManager != null)
+            {
+                PlaceGuardShield(true);
+                PlaceGuardShield(false);
+            }
+
             if (_stumbleBones.Count == 0 || !animator.enabled)
                 return;
 
@@ -176,6 +205,80 @@ namespace BON
                     Quaternion.AngleAxis(_sway * _w, _swayAxis) *
                     _stumbleBones[i].rotation;
             }
+        }
+
+        // The guard clip is arm-only, so walk/run/crouch lean and twist of the chest would
+        // otherwise carry the shield low and sideways. After the Animator, solve the arm so
+        // the shield is centred in front of the body, upright and facing forward, blended
+        // by the guard layer weight (so raising/lowering still eases in and out).
+        private void PlaceGuardShield(bool isLeft)
+        {
+            int layer = isLeft ? _guardLeftLayer : _guardRightLayer;
+            if (layer < 0 || _weaponSlots == null) return;
+            float weight = animator.GetLayerWeight(layer);
+            if (weight <= 0.001f) return;
+            AnimatorStateInfo state = animator.IsInTransition(layer)
+                ? animator.GetNextAnimatorStateInfo(layer) : animator.GetCurrentAnimatorStateInfo(layer);
+            if (state.fullPathHash != (isLeft ? LeftShieldGuard : RightShieldGuard)) return;
+            WeaponItem item = isLeft ? playerInventory.leftWeapon : playerInventory.rightWeapon;
+            WeaponHolderSlot slot = isLeft ? _weaponSlots.leftHandSlot : _weaponSlots.rightHandSlot;
+            if (item == null || !item.isShield || slot == null || slot.currentWeaponModel == null ||
+                !slot.currentWeaponModel.activeInHierarchy) return;
+
+            Transform upper = animator.GetBoneTransform(isLeft ? HumanBodyBones.LeftUpperArm : HumanBodyBones.RightUpperArm);
+            Transform lower = animator.GetBoneTransform(isLeft ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm);
+            Transform hand = animator.GetBoneTransform(isLeft ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
+            if (upper == null || lower == null || hand == null) return;
+            Transform shield = ShieldFace(slot.currentWeaponModel);
+
+            Transform root = playerManager.transform;
+            Vector3 up = Vector3.up;
+            Vector3 forward = Vector3.ProjectOnPlane(root.forward, up).normalized;
+            Vector3 right = Vector3.Cross(up, forward);
+            float side = isLeft ? -1f : 1f;
+            bool dual = _guardHand == BlockingHand.Both && playerInventory.leftWeapon != null && playerInventory.leftWeapon.isShield &&
+                playerInventory.rightWeapon != null && playerInventory.rightWeapon.isShield;
+            Vector3 center = animator.bodyPosition + up * _shieldGuardHeight + forward * _shieldGuardReach +
+                right * (side * (dual ? _dualShieldSideOffset : _shieldGuardSideOffset));
+            // Shield faces carry their boss along +Z with planks along +Y.
+            Quaternion shieldRotation = Quaternion.AngleAxis(-_shieldGuardBackTilt, right) * Quaternion.LookRotation(forward, up);
+
+            Quaternion upperFrom = upper.rotation, lowerFrom = lower.rotation, handFrom = hand.rotation;
+            Quaternion handRotation = shieldRotation * Quaternion.Inverse(shield.rotation) * hand.rotation;
+            Vector3 gripOffset = Quaternion.Inverse(hand.rotation) * (shield.position - hand.position);
+            // Elbow drops down and out to the shield side.
+            SolveArm(upper, lower, hand, center - handRotation * gripOffset, right * side * 0.8f - up - forward * 0.2f);
+            hand.rotation = handRotation;
+            if (weight >= 0.999f) return;
+
+            Quaternion upperTo = upper.rotation, lowerTo = lower.rotation;
+            upper.rotation = Quaternion.Slerp(upperFrom, upperTo, weight);
+            lower.rotation = Quaternion.Slerp(lowerFrom, lowerTo, weight);
+            hand.rotation = Quaternion.Slerp(handFrom, handRotation, weight);
+        }
+
+        // The prefab root is a grip pivot rotated into the hand; the face is the
+        // transform that holds the shield meshes (e.g. WeaponPivot/Wooden_Shield).
+        public static Transform ShieldFace(GameObject model)
+        {
+            MeshFilter mesh = model.GetComponentInChildren<MeshFilter>(true);
+            return mesh != null && mesh.transform.parent != null ? mesh.transform.parent : model.transform;
+        }
+
+        private static void SolveArm(Transform upper, Transform lower, Transform hand, Vector3 target, Vector3 pole)
+        {
+            Vector3 shoulder = upper.position;
+            float a = Vector3.Distance(shoulder, lower.position);
+            float b = Vector3.Distance(lower.position, hand.position);
+            Vector3 toTarget = target - shoulder;
+            float d = Mathf.Clamp(toTarget.magnitude, Mathf.Abs(a - b) + 0.001f, a + b - 0.001f);
+            Vector3 direction = toTarget.normalized;
+            float along = (a * a - b * b + d * d) / (2f * d);
+            float height = Mathf.Sqrt(Mathf.Max(0f, a * a - along * along));
+            Vector3 bend = Vector3.ProjectOnPlane(pole, direction).normalized;
+            Vector3 elbow = shoulder + direction * along + bend * height;
+            upper.rotation = Quaternion.FromToRotation(lower.position - shoulder, elbow - shoulder) * upper.rotation;
+            lower.rotation = Quaternion.FromToRotation(hand.position - lower.position, shoulder + direction * d - lower.position) * lower.rotation;
         }
 
         public void UpdateAnimatorValues(float verticalMovement, float horizontalMovement, bool isSprinting)
@@ -201,7 +304,10 @@ namespace BON
             if (animator == null || layer < 0) return;
             int hash = Animator.StringToHash(prefix + (shield ? "Shield" : "Weapon"));
             if (hash == previous) return;
-            animator.CrossFadeInFixedTime(hash, _guardBlendTime, layer);
+            // An invisible layer can select its pose immediately. Blending both the
+            // state AND the layer compounds the fade and produces a half-raised guard.
+            if (animator.GetLayerWeight(layer) < 0.01f) animator.Play(hash, layer, 0f);
+            else animator.CrossFadeInFixedTime(hash, _guardBlendTime, layer);
             previous = hash;
         }
 
@@ -228,7 +334,7 @@ namespace BON
                 ClearGuardPresentation();
                 return;
             }
-            float blend = 1f - Mathf.Exp(-Mathf.Max(0f, delta) / Mathf.Max(0.01f, _guardBlendTime));
+            float blend = Mathf.Max(0f, delta) / Mathf.Max(0.01f, _guardBlendTime);
             BlendGuard(_guardRightLayer, _guardHand == BlockingHand.Right || _guardHand == BlockingHand.Both, blend);
             BlendGuard(_guardLeftLayer, _guardHand == BlockingHand.Left || _guardHand == BlockingHand.Both, blend);
             BlendGuard(_guardTwoHandLayer, _guardHand == BlockingHand.TwoHanded, blend);
@@ -236,7 +342,17 @@ namespace BON
 
         private void BlendGuard(int layer, bool active, float blend)
         {
-            if (layer >= 0) animator.SetLayerWeight(layer, Mathf.Lerp(animator.GetLayerWeight(layer), active ? 1f : 0f, blend));
+            if (layer >= 0) animator.SetLayerWeight(layer, Mathf.MoveTowards(animator.GetLayerWeight(layer), active ? 1f : 0f, blend));
+        }
+
+        public void UpdateCrouchPresentation(bool crouching, Vector3 localMovement, float delta)
+        {
+            if (_crouchLayer < 0) return;
+            bool active = crouching && !playerStats.isDead && !playerManager.isAirborne && !animator.GetBool("isInteracting");
+            animator.SetFloat(CrouchHorizontal, localMovement.x, _locomotionDampTime, delta);
+            animator.SetFloat(CrouchVertical, localMovement.z, _locomotionDampTime, delta);
+            animator.SetLayerWeight(_crouchLayer, Mathf.MoveTowards(animator.GetLayerWeight(_crouchLayer), active ? 1f : 0f,
+                Mathf.Max(0f, delta) / Mathf.Max(0.01f, _crouchBlendTime)));
         }
 
         public void SetAttackChargeIntent(WeaponItem weapon, bool held, float heldSeconds)
@@ -263,7 +379,7 @@ namespace BON
             _chargeWeapon.OH_Heavy_Attack_01 == ChargeAnimationRules.HeavyAttackName;
 
         public bool IsChargingHeavyAttack => _chargeHeld && CanPresentCharge && animator.enabled &&
-            !playerStats.isDead && playerStats.stamina_Current > 0f && !playerManager.isAirborne &&
+            !playerStats.isDead && !playerManager.isAirborne &&
             !playerManager.isBlocking && !animator.GetBool("isInteracting") &&
             ChargeAnimationRules.Progress(_chargeHeldSeconds, _chargeWeapon.heavyAttackHoldTime) > 0f;
 

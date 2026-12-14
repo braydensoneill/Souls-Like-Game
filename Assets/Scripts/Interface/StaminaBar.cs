@@ -1,84 +1,25 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using UnityEngine;
-using UnityEngine.UI;
+﻿using UnityEngine;
 
 namespace BON
 {
+    // Compatibility for existing scenes/prefabs. Stamina is no longer a resource;
+    // old bar objects stay hidden even when their HUD parent is re-enabled.
+    [AddComponentMenu("")]
     public class StaminaBar : MonoBehaviour
     {
-        public Transform cameraTransform;
-        private Slider slider;
-
-        private float hideBarTimerCurrent = 0;
-        private float hideBarTimerMax = 3;
-
         private void Awake()
         {
-            slider = GetComponentInChildren<Slider>();
+            gameObject.SetActive(false);
         }
 
-        private void Update()
+        private void OnEnable()
         {
-            hideBarTimerCurrent = hideBarTimerCurrent - Time.deltaTime;
-
-            HandleBarVisibilty();
+            gameObject.SetActive(false);
         }
 
-        private void LateUpdate()
-        {
-            HandleCanvasRotation();
-        }
-
-        public void SetCurrentBarValue(float _currentValue)
-        {
-            slider.value = _currentValue;
-
-            // Do not execute if slider no longer exists
-            if (slider == null)
-                return;
-
-            // Reset bar timer and make it visible when value is updated
-            ResetHideBarTimer();
-            HandleBarVisibilty();
-        }
-
-        public void SetMaxBarValue(float _maxValue)
-        {
-            slider.maxValue = _maxValue;
-            slider.value = _maxValue;
-        }
-
-        public void ResetHideBarTimer()
-        {
-            hideBarTimerCurrent = hideBarTimerMax;
-        }
-
-        private void HandleBarVisibilty()
-        {
-            if (hideBarTimerCurrent <= 0)
-            {
-                hideBarTimerCurrent = 0;
-                slider.gameObject.SetActive(false);
-            }
-
-            else
-            {
-                if (!slider.gameObject.activeInHierarchy)
-                {
-                    slider.gameObject.SetActive(true);
-                }
-            }
-        }
-
-        private void HandleCanvasRotation()
-        {
-            if (slider != null)
-            {
-                transform.forward = cameraTransform.forward * -1;
-                transform.Rotate(0, 180, 0);
-            }
-        }
+        public void SetCurrentBarValue(float value) { }
+        public void SetMaxBarValue(float value) { }
+        public void ResetHideBarTimer() { }
     }
 }
 

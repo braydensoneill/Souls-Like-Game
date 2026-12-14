@@ -53,6 +53,7 @@ namespace BON
         public bool input_LB;
         public bool input_CriticalAttack;
         public bool input_Jump;
+        public bool input_Crouch;
         public bool input_LeftPanel;
         public bool input_Dpad_Up;
         public bool input_Dpad_Down;
@@ -129,6 +130,9 @@ namespace BON
 
                 inputActions.PlayerActions.Interact.performed += i => input_A = true;
                 inputActions.PlayerActions.Jump.performed += i => input_Jump = true;
+                var crouch = inputActions.asset.FindAction("Player Actions/Crouch", true);
+                crouch.performed += i => input_Crouch = true;
+                crouch.canceled += i => input_Crouch = false;
                 inputActions.PlayerActions.Roll.performed += i => input_B = true;
                 inputActions.PlayerActions.Roll.canceled += i => input_B = false; // Legacy action name; now sprint only.
                 inputActions.PlayerActions.UICharacter.performed += i => input_LeftPanel = true;
@@ -146,6 +150,7 @@ namespace BON
             cameraZoomMoveInput = 0;
             horizontal = vertical = moveAmount = 0;
             input_RB = input_LB = input_B = false;
+            input_Crouch = false;
             _rightTriggerHeld = _leftTriggerHeld = _criticalAttackHeld = false;
             _blockInputHeld = false;
             input_RT = input_LT = input_CriticalAttack = false;
@@ -165,6 +170,8 @@ namespace BON
             HandleCameraZoomInput(_delta);
             HandleQuickSlotInput();
             HandleLeftPanelInput();
+            playerLocomotion.UpdateCrouch(input_Crouch && !input_RB && !playerStats.isDead &&
+                !uiManager.leftPanel.activeSelf && !uiManager.selectWindow.activeSelf);
             HandleSprintInput();
             HandleWeaponInput(_delta);
             HandleCriticalAttackInput();
@@ -207,8 +214,7 @@ namespace BON
             // Presses/releases/double taps of sprint never request a dodge.
             timer_Roll_Input = 0;
             flag_Sprint = !playerStats.isDead && !uiManager.leftPanel.activeSelf && !uiManager.selectWindow.activeSelf &&
-                input_B && !input_LB && moveAmount > 0.5f &&
-                (!playerManager.isInCombat || playerStats.stamina_Current > 0);
+                input_B && !input_LB && moveAmount > 0.5f;
         }
 
         private void ResetAttackInput(bool suppressUntilRelease)
@@ -264,6 +270,14 @@ namespace BON
             bool attackHeld = input_RB && !_discardAttackUntilRelease;
             bool attackReleased = _attackInputHeld && !input_RB;
             bool parryRequested = attackHeld && !_attackInputHeld && !blockPressed && block != BlockingHand.None;
+            // Full-body attacks/parries need standing clearance; don't queue them
+            // under a low ceiling or replay a suppressed charge on release.
+            if ((attackHeld || attackReleased || parryRequested) && !playerLocomotion.TryStandForAction())
+            {
+                ResetAttackInput(input_RB);
+                input_CriticalAttack = false;
+                return;
+            }
             // Keep the guarding hand selected until the parry has claimed it.
             if (parryRequested) playerAttacker.SetBlockingHand(block);
             else playerAttacker.SetBlockingHand(attackHeld || attackReleased ? BlockingHand.None : block);

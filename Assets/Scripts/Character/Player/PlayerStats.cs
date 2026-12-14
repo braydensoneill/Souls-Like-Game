@@ -11,18 +11,12 @@ namespace BON
 
         [Header("Resource Bars")]
         public HealthBar health_Bar;
-        public StaminaBar stamina_Bar;
         public ManaBar mana_Bar;
 
         [Header("Player Health Regeneration")]
         public float health_Regeneration_Strength = 2;
         [SerializeField] private float health_Regeneration_Timer_Current = 0;
         [SerializeField] private float health_Regeneration_Timer_Max = 1;
-
-        [Header("Player Stamina Regeneration")]
-        public float stamina_Regeneration_Strength = 10;
-        [SerializeField] private float stamina_Regeneration_Timer_Current = 0;
-        [SerializeField] private float stamina_Regeneration_Timer_Max = 1;
 
         [Header("Player Mana Regeneration")]
         public float mana_Regeneration_Strength = 10;
@@ -33,7 +27,6 @@ namespace BON
         {
             playerManager = GetComponent<PlayerManager>();
             health_Bar = FindObjectOfType<HealthBar>();
-            stamina_Bar = FindObjectOfType<StaminaBar>();
             mana_Bar = FindObjectOfType<ManaBar>();
             animatorHandler = GetComponentInChildren<PlayerAnimatorHandler>();
         }
@@ -46,12 +39,6 @@ namespace BON
             health_Current = health_Max;
             health_Bar.SetMaxBarValue(health_Max);
             //health_Bar.SetCurrentBarValue(health_Current);
-
-            // Initialise Stamina Values
-            stamina_Max = SetMaxStaminaFromStaminaLevel();
-            stamina_Current = stamina_Max;
-            stamina_Bar.SetMaxBarValue(stamina_Max);
-            //stamina_Bar.SetCurrentBarValue(stamina_Current);
 
             // Initialise Mana Values
             mana_Max = SetMaxManaFromManaLevel();
@@ -70,13 +57,6 @@ namespace BON
             // Add whatever equation for calculating hp here
             health_Max = health_Level * 10;
                 return health_Max;
-        }
-
-        private float SetMaxStaminaFromStaminaLevel()
-        {
-            // Add whatever equation for calculating stamina here
-            stamina_Max = stamina_Level * 10;
-                return stamina_Max;
         }
 
         private float SetMaxManaFromManaLevel()
@@ -126,18 +106,6 @@ namespace BON
             }
         }
 
-        public void TakeStaminaDamage(float _amount)
-        {
-            stamina_Current -= _amount;
-            stamina_Bar.SetCurrentBarValue(stamina_Current);
-
-            // Spending stamina restarts the regeneration delay
-            stamina_Regeneration_Timer_Current = 0;
-
-            if (stamina_Current <= 0)
-                stamina_Current = 0;
-        }
-
         public void TakeManaDamage(float _amount)
         {
             mana_Current -= _amount;
@@ -164,23 +132,6 @@ namespace BON
             }            
         }
 
-        public void PassiveRegenerateStamina()
-        {
-            if(playerManager.isInteracting)
-            {
-                stamina_Regeneration_Timer_Current = 0;
-                return;
-            }
-
-            stamina_Regeneration_Timer_Current += Time.deltaTime;
-
-            if (stamina_Current < stamina_Max &&
-                stamina_Regeneration_Timer_Current > stamina_Regeneration_Timer_Max)
-            {
-                RestoreStamina(stamina_Regeneration_Strength * Time.deltaTime);
-            }
-        }
-
         public void PassiveRegenerateMana()
         {
             if (playerManager.isInteracting)
@@ -205,15 +156,6 @@ namespace BON
 
             if (health_Current > health_Max)
                 health_Current = health_Max;
-        }
-
-        public void RestoreStamina(float _amount)
-        {
-            stamina_Current += _amount;
-            stamina_Bar.SetCurrentBarValue(stamina_Current);
-
-            if (stamina_Current > stamina_Max)
-                stamina_Current = stamina_Max;
         }
 
         public void RestoreMana(float _amount)

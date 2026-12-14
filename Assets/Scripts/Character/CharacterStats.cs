@@ -14,11 +14,6 @@ namespace BON
         public float health_Max;
         [SerializeField] protected float health_Current;  // will be changing all to serializefield
 
-        [Header("Stamina Stats")]
-        public float stamina_Level = 10;
-        public float stamina_Max;
-        public float stamina_Current;
-
         [Header("Mana Stats")]
         public float mana_Level = 10;
         public float mana_Max;

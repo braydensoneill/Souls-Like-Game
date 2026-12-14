@@ -37,6 +37,16 @@ namespace BON
         [SerializeField] private float _fallSpeed = 20;
         [SerializeField] private float _jumpHeight = 1;
 
+        [Header("Crouch")]
+        [Min(0.1f)] [SerializeField] private float _crouchSpeed = 1.5f;
+        [Tooltip("Keeps the capsule above the tallest head pose in the crouch blend tree")]
+        [Range(0.4f, 0.9f)] [SerializeField] private float _crouchHeightFraction = 0.72f;
+        public bool IsCrouching { get; private set; }
+        private CapsuleCollider[] _crouchCapsules;
+        private float[] _standingHeights;
+        private Vector3[] _standingCenters;
+        private readonly Collider[] _headroomHits = new Collider[32];
+
         [Header("Strafe Mode")]
         [Tooltip("Seconds after an attack or spell that the player keeps facing the camera direction and strafes, before returning to free movement")]
         [SerializeField] private float _strafeDuration = 3f;
@@ -46,7 +56,7 @@ namespace BON
         private bool _combatInputHeld;
 
         // True while movement is camera-relative: the player faces the camera direction and shuffles left/right/back
-        public bool isStrafing => _combatInputHeld || Time.time < _strafeUntil;
+        public bool isStrafing => IsCrouching || _combatInputHeld || Time.time < _strafeUntil;
 
         // Holding aims smoothly; unlike starting an attack it must not snap the facing
         // every frame or override a committed roll/attack's rotation permission.
@@ -182,13 +192,6 @@ namespace BON
         private Vector3 _activeRollDirection;
         private int _rollStartFrame = -1;
 
-        [Header("Stamina Costs")]
-        [SerializeField] private float rollStaminaCost = 20;
-        [SerializeField] private float backstepStaminaCost = 15;
-        [SerializeField] private float jumpStaminaCost = 15;
-        [SerializeField] private float landingRollStaminaCost = 15;
-        [SerializeField] private float sprintCost = 50; // per second
-
         [Header("Character Collision")]
         public CapsuleCollider characterCollider;
         public CapsuleCollider characterCollisionBlockerCollider;
@@ -201,6 +204,65 @@ namespace BON
             inputManager = GetComponent<InputManager>();
             playerAnimatorHandler = GetComponentInChildren<PlayerAnimatorHandler>();
             playerAttacker = GetComponentInChildren<PlayerAttacker>();
+            _crouchCapsules = new[] { characterCollider, characterCollisionBlockerCollider };
+            _standingHeights = new float[_crouchCapsules.Length];
+            _standingCenters = new Vector3[_crouchCapsules.Length];
+            for (int i = 0; i < _crouchCapsules.Length; i++)
+            {
+                if (_crouchCapsules[i] == null) continue;
+                _standingHeights[i] = _crouchCapsules[i].height;
+                _standingCenters[i] = _crouchCapsules[i].center;
+            }
+        }
+
+        public void UpdateCrouch(bool held)
+        {
+            bool wanted = held && !playerStats.isDead && playerManager.isGrounded && !playerManager.isAirborne &&
+                !playerAnimatorHandler.animator.GetBool("isInteracting");
+            if (!wanted && IsCrouching && !CanStand()) return;
+            SetCrouching(wanted);
+        }
+
+        private void SetCrouching(bool crouching)
+        {
+            IsCrouching = crouching;
+            if (crouching) playerManager.isSprinting = false;
+            for (int i = 0; i < _crouchCapsules.Length; i++)
+            {
+                var capsule = _crouchCapsules[i];
+                if (capsule == null) continue;
+                capsule.height = crouching ? Mathf.Max(capsule.radius * 2f, _standingHeights[i] * _crouchHeightFraction) : _standingHeights[i];
+                capsule.center = _standingCenters[i] - Vector3.up * ((_standingHeights[i] - capsule.height) * 0.5f);
+            }
+        }
+
+        public bool CanStand()
+        {
+            if (!IsCrouching) return true;
+            for (int i = 0; i < _crouchCapsules.Length; i++)
+            {
+                var capsule = _crouchCapsules[i];
+                if (capsule == null || !capsule.enabled) continue;
+                Vector3 scale = capsule.transform.lossyScale;
+                float radius = capsule.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
+                Vector3 currentTop = capsule.transform.TransformPoint(capsule.center + Vector3.up * (capsule.height * 0.5f - capsule.radius));
+                Vector3 standingTop = capsule.transform.TransformPoint(_standingCenters[i] + Vector3.up * (_standingHeights[i] * 0.5f - capsule.radius));
+                int count = Physics.OverlapCapsuleNonAlloc(currentTop, standingTop, radius * 0.98f, _headroomHits,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                if (count == _headroomHits.Length) return false;
+                for (int h = 0; h < count; h++)
+                    if (!_headroomHits[h].transform.IsChildOf(transform) &&
+                        !Physics.GetIgnoreLayerCollision(capsule.gameObject.layer, _headroomHits[h].gameObject.layer) &&
+                        !Physics.GetIgnoreCollision(capsule, _headroomHits[h])) return false;
+            }
+            return true;
+        }
+
+        public bool TryStandForAction()
+        {
+            if (!CanStand()) return false;
+            if (IsCrouching) SetCrouching(false);
+            return true;
         }
 
         // Start is called before the first frame update
@@ -289,13 +351,13 @@ namespace BON
             return Vector3.ClampMagnitude(forward * inputManager.vertical + right * inputManager.horizontal, 1f);
         }
 
-        private bool WantsSprint => !_combatInputHeld && !playerAttacker.IsAttacking && !playerManager.isBlocking &&
-            inputManager.flag_Sprint && inputManager.moveAmount > 0.5f &&
-            (!playerManager.isInCombat || playerStats.stamina_Current > 0);
+        private bool WantsSprint => !IsCrouching && !_combatInputHeld && !playerAttacker.IsAttacking && !playerManager.isBlocking &&
+            inputManager.flag_Sprint && inputManager.moveAmount > 0.5f;
 
         private float GetGroundSpeed()
         {
             float amount = inputManager.moveAmount;
+            if (IsCrouching) return _crouchSpeed * amount;
             if (WantsSprint)
                 return _sprintSpeed;
             float speed = amount <= 0.5f ? _walkSpeed * (amount / 0.5f)
@@ -378,8 +440,6 @@ namespace BON
             // forward movement or skew a 45-degree diagonal toward sideways movement.
             moveDirection = GetMovementInput().normalized * GetGroundSpeed();
             playerManager.isSprinting = WantsSprint;
-            if (playerManager.isSprinting && playerManager.isInCombat)
-                playerStats.TakeStaminaDamage(sprintCost * delta);
 
             Vector3 _projectedVelocity = Vector3.ProjectOnPlane(moveDirection, _normalVector);
             rigidbody.linearVelocity = _projectedVelocity;
@@ -392,6 +452,7 @@ namespace BON
             // travel in CHARACTER space so the feet agree with motion while turning, on
             // entering strafe mode, and when its timer expires. No direction snapping.
             Vector3 local = myTransform.InverseTransformDirection(GetMovementInput());
+            playerAnimatorHandler.UpdateCrouchPresentation(IsCrouching, local, Time.deltaTime);
             // Keep the destination gait ready beneath full-body actions so recovery
             // blends into the requested direction, without allowing attack movement.
             float speed = GetGroundSpeed();
@@ -520,8 +581,9 @@ namespace BON
             myTransform.rotation = facing;
         }
 
-        private void StartRoll(Vector3 direction, float staminaCost, Vector3 carryVelocity, float blendTime)
+        private void StartRoll(Vector3 direction, Vector3 carryVelocity, float blendTime)
         {
+            if (!TryStandForAction()) return;
             ClearBufferedJump();
             _rollBufferedAt = _jumpBufferedAt = _landingRollRequestTime = float.NegativeInfinity;
             _bufferedRollDirection = _landingRollDirection = Vector3.zero;
@@ -538,7 +600,6 @@ namespace BON
             FaceActionDirection(_activeRollDirection);
             playerAnimatorHandler.PlayTargetAnimation("Roll", true, false, blendTime);
             landingCarryVelocity = carryVelocity;
-            playerStats.TakeStaminaDamage(staminaCost);
         }
 
         public Vector3 GetActionRootMotionVelocity(Vector3 deltaPosition, float delta)
@@ -577,13 +638,9 @@ namespace BON
             if (playerAnimatorHandler.animator.GetBool("isInteracting"))
                 return;
 
-            // Unless the player has insufficient stamina
-            if (playerStats.stamina_Current <= 0)
-                return;
-
             // Direction belongs to the press, not to whatever the stick/camera is
             // doing a few frames later when the preceding action releases its lock.
-            StartRoll(_bufferedRollDirection, rollStaminaCost, Vector3.zero, 0.1f);
+            StartRoll(_bufferedRollDirection, Vector3.zero, 0.1f);
         }
 
         public void HandleFalling(float delta, Vector3 moveDirection)
@@ -808,7 +865,7 @@ namespace BON
             bool _requested = Time.time - _landingRollRequestTime <= _landingRollWindow;
             _landingRollRequestTime = float.NegativeInfinity;
 
-            if (!_requested || playerStats.stamina_Current <= 0)
+            if (!_requested)
                 return false;
 
             Vector3 horizontal = Vector3.ProjectOnPlane(landingVelocity, Vector3.up);
@@ -818,7 +875,7 @@ namespace BON
                 : horizontal.sqrMagnitude >= 0.25f ? horizontal.normalized : _landingRollDirection;
             if (direction.sqrMagnitude < 0.5f) direction = GetCameraForward();
             Vector3 carry = direction * Mathf.Max(0f, Vector3.Dot(horizontal, direction)) * _landingRollMomentumKeep;
-            StartRoll(direction, landingRollStaminaCost, carry, 0.1f);
+            StartRoll(direction, carry, 0.1f);
             _isLanding = false;
             _stumbleAmount = 0;
 
@@ -873,8 +930,7 @@ namespace BON
             {
                 if (inputManager.input_Jump)
                 {
-                    // Consume even if stamina prevents the roll: do not accidentally
-                    // queue a free jump when this heavy landing finishes.
+                    // Consume the recovery input so it cannot queue a second jump.
                     inputManager.input_Jump = false;
                     _jumpBufferedAt = float.NegativeInfinity;
                     ClearBufferedJump();
@@ -988,12 +1044,9 @@ namespace BON
             if (playerAnimatorHandler.animator.GetBool("isInteracting") || playerManager.isAirborne)
                 return;
 
-            // Unless the player has insufficient stamina (jumping is free out of combat)
-            if (playerManager.isInCombat && playerStats.stamina_Current <= 0)
-                return;
-
             // Latch directional input with the request, just like rolling. A neutral
             // jump retains existing momentum; turning the camera alone never redirects it.
+            if (!TryStandForAction()) return;
             Vector3 horizontalVelocity = _bufferedJumpHasInput
                 ? _bufferedJumpDirection * _bufferedJumpSpeed
                 : Vector3.ProjectOnPlane(rigidbody.linearVelocity, Vector3.up);
@@ -1034,8 +1087,6 @@ namespace BON
 
             BecomeAirborne();
 
-            if (playerManager.isInCombat)
-                playerStats.TakeStaminaDamage(jumpStaminaCost);
         }
         #endregion
     }

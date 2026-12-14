@@ -541,17 +541,15 @@ namespace BON
         }
         #endregion
 
-        #region Handle Weapon's Stamina Draining
+        #region Legacy animation event compatibility
+        // Imported/older clips still contain these events. The retired resource has
+        // no gameplay effect; keep receivers to avoid missing-event errors.
         public void DrainStaminaLightAttack(AnimationEvent evt)
         {
-            if (!playerAttacker.OwnsAttackEvent(evt) || attackingWeapon == null) return;
-            playerStats.TakeStaminaDamage(Mathf.RoundToInt(attackingWeapon.baseStamina * attackingWeapon.lightAttackMultiplier));
         }
 
         public void DrainStaminaHeavyAttack(AnimationEvent evt)
         {
-            if (!playerAttacker.OwnsAttackEvent(evt) || attackingWeapon == null) return;
-            playerStats.TakeStaminaDamage(Mathf.RoundToInt(attackingWeapon.baseStamina * attackingWeapon.heavyAttackMultiplier));
         }
         #endregion
 

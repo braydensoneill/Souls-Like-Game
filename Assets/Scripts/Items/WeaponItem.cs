@@ -44,11 +44,6 @@ namespace BON
         [Header("Weapon Art")]
         public string weapon_art;
 
-        [Header("Stamina Costs")]
-        public int baseStamina;
-        public int lightAttackMultiplier;
-        public int heavyAttackMultiplier;
-
         [Header("Weapon Type")]
         public bool isSpellCaster;
         public bool isFaithCaster;
