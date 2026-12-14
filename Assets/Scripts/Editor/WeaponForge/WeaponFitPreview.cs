@@ -10,7 +10,7 @@ namespace BON.Editor
 {
     /// <summary>
     /// Renders contact sheets of weapons mounted on a script-free copy of the scene's player, exactly the way
-    /// WeaponHolderSlot.LoadWeaponModel mounts them (identity, plus the left-hand offset for left-hand slots).
+    /// WeaponHolderSlot.LoadWeaponModel mounts them (identity relative to the selected slot).
     /// Used to check that every weapon sits correctly in the hand and in its sheath slot.
     /// </summary>
     public static class WeaponFitPreview
@@ -64,7 +64,7 @@ namespace BON.Editor
                 Dictionary<string, Transform> mounts = new Dictionary<string, Transform>();
                 foreach (WeaponHolderSlot slot in rig.GetComponentsInChildren<WeaponHolderSlot>(true))
                 {
-                    Transform t = slot.parentOverride != null ? slot.parentOverride : slot.transform;
+                    Transform t = slot.GetMount(slot.isLeftHandSlot || slot.isSheathShield01);
                     if (slot.isRightHandSlot) mounts["RightHand"] = t;
                     if (slot.isLeftHandSlot) mounts["LeftHand"] = t;
                     if (slot.isSheathLightRight01) mounts["SheathLightRight01"] = t;
@@ -111,7 +111,7 @@ namespace BON.Editor
                     string mountName = mount == Mount.Hand
                         ? (left ? "LeftHand" : "RightHand")
                         : item.isShield ? "SheathShield01" : (item.isHeavy || item.isTwoHand) ? "SheathHeavy02" : "SheathLightRight01";
-                    string clip = mount == Mount.Sheath || item.isShield ? "Idle" : item.isTwoHand ? "TH_Idle_01" : "OH_Idle_01";
+                    string clip = mount == Mount.Sheath ? "Idle" : item.isTwoHand ? "TH_Idle_01" : "OH_Idle_01";
                     AnimationClip pose = AssetDatabase.LoadAssetAtPath<AnimationClip>(ClipFolder + clip + ".anim");
                     pose.SampleAnimation(rig, 0f);
                     rig.transform.SetPositionAndRotation(new Vector3(0f, -5000f, 0f), Quaternion.identity);
@@ -119,9 +119,7 @@ namespace BON.Editor
                     // Mount exactly like WeaponHolderSlot.LoadWeaponModel.
                     Transform parent = mounts[mountName];
                     GameObject model = UnityEngine.Object.Instantiate(item.modelPrefab, parent);
-                    model.transform.localPosition = left ? item.leftHandPositionOffset : Vector3.zero;
-                    model.transform.localRotation = left ? Quaternion.Euler(item.leftHandRotationOffset) : Quaternion.identity;
-                    model.transform.localScale = Vector3.one;
+                    WeaponHolderSlot.ResetModelTransform(model.transform);
                     SetLayer(model, layer);
 
                     Vector3 chest = animator.GetBoneTransform(HumanBodyBones.Chest).position;

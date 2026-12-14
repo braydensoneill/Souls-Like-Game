@@ -27,8 +27,6 @@ MonoBehaviour:
   isOffHand: 0
   isTwoHand: 0
   heavyAttackHoldTime: 0.75
-  leftHandPositionOffset: {x: -0.00585, y: -0.00837, z: -0.02493}
-  leftHandRotationOffset: {x: -2.2601, y: 12.54431, z: -27.4637}
   baseDamage: 8
   criticalDamageMultiplier: 2
   Idle_Arm_Right_01: Right_Arm_Idle_01

@@ -709,20 +709,21 @@ class AnimationContracts(unittest.TestCase):
         load = source.split('public void LoadWeaponOnSlot(')[1].split('#region Sheathing')[0]
         self.assertIn('ResetPresentation(_isSheathed);', load)
 
-    def test_shield_alignment_is_specific_to_left_hand_items(self):
+    def test_shield_alignment_belongs_to_player_slot(self):
         slot = (ASSETS / "Scripts/Items/WeaponHolderSlot.cs").read_text()
-        self.assertIn('isLeftHandSlot ? weaponItem.leftHandPositionOffset : Vector3.zero', slot)
-        self.assertIn('isLeftHandSlot ? Quaternion.Euler(weaponItem.leftHandRotationOffset) : Quaternion.identity', slot)
-        values = []
+        self.assertIn('GetMount(weaponItem.isShield)', slot)
+        self.assertIn('SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity)', slot)
+        player = (ASSETS / 'Data/Characters/Player/Character_Player.prefab').read_text()
+        left = next(block for block in player.split('--- !u!') if 'isLeftHandSlot: 1' in block)
+        mount = re.search(r'shieldMount: \{fileID: (\d+)\}', left)[1]
+        parent = re.search(r'parentOverride: \{fileID: (\d+)\}', left)[1]
+        child = player.split(f'--- !u!4 &{mount}\n')[1].split('--- !u!')[0]
+        self.assertIn(f'm_Father: {{fileID: {parent}}}', child)
         shields = sorted((ASSETS / "Data/Items/Weapons/Melee").glob("*_Shield/Item_Weapon_Melee_*_Shield.asset"))
         self.assertEqual(len(shields), 6, "One shield per tier (Wooden..Elvish).")
         for path in shields:
             shield = path.read_text()
-            position = re.search(r"leftHandPositionOffset: (.*)", shield)[1]
-            rotation = re.search(r"leftHandRotationOffset: (.*)", shield)[1]
-            self.assertNotEqual(rotation, "{x: 0, y: 0, z: 0}")
-            values.append((position, rotation))
-        self.assertEqual(len(set(values)), 1, "Shields must share one left-hand alignment (same grip/face layout).")
+            self.assertNotRegex(shield, r'leftHand(Position|Rotation)Offset:')
         layers = self.blocks["9100000"].split("  m_AnimatorLayers:")[1].split("  - serializedVersion: 5")[1:]
         for side in ("Left", "Right"):
             layer = next(l for l in layers if f"m_Name: Guard {side}\n" in l)

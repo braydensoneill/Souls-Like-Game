@@ -224,9 +224,41 @@ Transform:
   m_LocalPosition: {x: -0.02, y: -0.098, z: -0.038}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 4672261644858512591}
   m_Father: {fileID: 8938472216463355874}
   m_LocalEulerAnglesHint: {x: -9.969001, y: 19.916, z: 164.022}
+--- !u!1 &4672261644858512592
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4672261644858512591}
+  m_Layer: 0
+  m_Name: Left Shield Mount
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4672261644858512591
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4672261644858512592}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.1015572, y: 0.972023, z: -0.1618949, w: -0.1365557}
+  m_LocalPosition: {x: -0.00585, y: -0.00837, z: -0.02493}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 4672261644858512590}
+  m_LocalEulerAnglesHint: {x: 16.67812, y: 198.147, z: 14.61124}
 --- !u!114 &2324748492475596457
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -240,6 +272,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   parentOverride: {fileID: 4672261644858512590}
+  shieldMount: {fileID: 4672261644858512591}
   currentWeapon: {fileID: 0}
   isLeftHandSlot: 1
   isRightHandSlot: 0

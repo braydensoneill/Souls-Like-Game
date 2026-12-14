@@ -7,6 +7,20 @@ namespace BON
     public class WeaponHolderSlot : MonoBehaviour
     {
         public Transform parentOverride;
+        [SerializeField] private Transform shieldMount;
+
+        public Transform GetMount(bool isShield)
+        {
+            if (isShield && shieldMount != null) return shieldMount;
+            return parentOverride != null ? parentOverride : transform;
+        }
+
+        public static void ResetModelTransform(Transform model)
+        {
+            model.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            model.localScale = Vector3.one;
+        }
+
         public WeaponItem currentWeapon;
         public bool isLeftHandSlot;
         public bool isRightHandSlot;
@@ -53,24 +67,8 @@ namespace BON
                 return;
             }
 
-            GameObject _model = Instantiate(weaponItem.modelPrefab);
-            if (_model != null)
-            {
-                if(parentOverride != null)
-                {
-                    _model.transform.parent = parentOverride;
-                }
-                else
-                {
-                    _model.transform.parent = transform;
-                }
-
-                _model.transform.localPosition = isLeftHandSlot ? weaponItem.leftHandPositionOffset : Vector3.zero;
-                _model.transform.localRotation = isLeftHandSlot ? Quaternion.Euler(weaponItem.leftHandRotationOffset) : Quaternion.identity;
-                _model.transform.localScale = Vector3.one;
-            }
-
-            currentWeaponModel = _model;
+            currentWeaponModel = Instantiate(weaponItem.modelPrefab, GetMount(weaponItem.isShield), false);
+            ResetModelTransform(currentWeaponModel.transform);
         }
     }
 }

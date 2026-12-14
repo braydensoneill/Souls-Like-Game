@@ -274,14 +274,22 @@ namespace BON
         private void CopyWeapon(WeaponItem item, WeaponHolderSlot slot, Dictionary<Transform, Transform> rigMap, bool left)
         {
             if (item == null || item.isUnarmed || item.modelPrefab == null || slot == null) return;
-            Transform attachment = slot.parentOverride != null ? slot.parentOverride : slot.transform;
-            if (!rigMap.TryGetValue(attachment, out Transform hand)) return;
+            Transform attachment = slot.GetMount(item.isShield);
+            // CopyTransforms stops at holder slots to avoid copying live equipment.
+            // Recreate only the selected child mount, not its equipped descendants.
+            if (!rigMap.TryGetValue(attachment, out Transform hand))
+            {
+                if (attachment.parent == null || !rigMap.TryGetValue(attachment.parent, out var holder)) return;
+                hand = new GameObject(attachment.name).transform;
+                hand.gameObject.layer = PreviewLayer;
+                hand.SetParent(holder, false);
+                hand.SetLocalPositionAndRotation(attachment.localPosition, attachment.localRotation);
+                hand.localScale = attachment.localScale;
+            }
             var weaponMap = new Dictionary<Transform, Transform>();
             Transform weapon = CopyTransforms(item.modelPrefab.transform, hand, weaponMap, false);
             weapon.name = left ? "Off-hand equipped weapon" : "Main-hand equipped weapon";
-            weapon.localPosition = left ? item.leftHandPositionOffset : Vector3.zero;
-            weapon.localRotation = left ? Quaternion.Euler(item.leftHandRotationOffset) : Quaternion.identity;
-            weapon.localScale = Vector3.one;
+            WeaponHolderSlot.ResetModelTransform(weapon);
             CopyRenderers(item.modelPrefab.transform, weaponMap, false);
         }
 

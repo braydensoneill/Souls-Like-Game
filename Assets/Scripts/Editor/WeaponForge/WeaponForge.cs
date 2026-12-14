@@ -36,9 +36,6 @@ namespace BON.Editor
         public static readonly Quaternion ShieldPivotRotation = new Quaternion(-0.52339864f, 0.49984294f, 0.35662672f, 0.59078616f);
         /// <summary>Shield face (board centre) relative to the handle, in WeaponPivot space.</summary>
         public static readonly Vector3 ShieldFaceOffset = new Vector3(0f, 0f, 0.082f);
-        // Left-hand correction tuned for shields on this rig (used by WeaponHolderSlot for the left hand only).
-        private static readonly Vector3 ShieldLeftHandPosition = new Vector3(-0.00585f, -0.00837f, -0.02493f);
-        private static readonly Vector3 ShieldLeftHandRotation = new Vector3(-2.2601f, 12.54431f, -27.4637f);
 
         private struct TypeStats
         {
@@ -270,8 +267,6 @@ namespace BON.Editor
             item.isHeavy = IsTwoHanded(type);
             item.isLight = !item.isTwoHand && !isShield;
             item.heavyAttackHoldTime = Mathf.Round(stats.HoldTime * TierHoldTime[tier] * 20f) / 20f;
-            item.leftHandPositionOffset = isShield ? ShieldLeftHandPosition : Vector3.zero;
-            item.leftHandRotationOffset = isShield ? ShieldLeftHandRotation : Vector3.zero;
             item.baseDamage = damage;
             item.criticalDamageMultiplier = stats.Critical + (tier == Tier.Elvish && !isShield ? 1 : 0);
             item.Idle_Arm_Right_01 = "Right_Arm_Idle_01";

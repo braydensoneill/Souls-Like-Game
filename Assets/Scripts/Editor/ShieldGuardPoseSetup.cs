@@ -57,7 +57,7 @@ namespace BON.Editor
             {
                 go = UnityEngine.Object.Instantiate(source.gameObject, holder.transform);
                 var slot = go.GetComponentsInChildren<WeaponHolderSlot>(true).First(s => isLeft ? s.isLeftHandSlot : s.isRightHandSlot);
-                Transform mount = slot.parentOverride != null ? slot.parentOverride : slot.transform;
+                Transform mount = slot.GetMount(true);
                 foreach (var script in go.GetComponentsInChildren<MonoBehaviour>(true)) UnityEngine.Object.DestroyImmediate(script);
                 foreach (var joint in go.GetComponentsInChildren<Joint>(true)) UnityEngine.Object.DestroyImmediate(joint);
                 foreach (var body in go.GetComponentsInChildren<Rigidbody>(true)) UnityEngine.Object.DestroyImmediate(body);
@@ -70,9 +70,7 @@ namespace BON.Editor
                 // Mount exactly like WeaponHolderSlot.LoadWeaponModel.
                 var item = AssetDatabase.LoadAssetAtPath<WeaponItem>(ShieldItemPath);
                 var model = UnityEngine.Object.Instantiate(item.modelPrefab, mount).transform;
-                model.localPosition = isLeft ? item.leftHandPositionOffset : Vector3.zero;
-                model.localRotation = isLeft ? Quaternion.Euler(item.leftHandRotationOffset) : Quaternion.identity;
-                model.localScale = Vector3.one;
+                WeaponHolderSlot.ResetModelTransform(model);
                 Transform face = PlayerAnimatorHandler.ShieldFace(model.gameObject);
 
                 handler = new HumanPoseHandler(animator.avatar, go.transform);
