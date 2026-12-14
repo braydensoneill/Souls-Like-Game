@@ -545,6 +545,37 @@ class AnimationContracts(unittest.TestCase):
         for gate in ("!playerStats.isDead", "!playerManager.isAirborne", '!animator.GetBool("isInteracting")'):
             self.assertIn(gate, presentation)
 
+    def test_loose_objects_never_support_block_or_push_the_player(self):
+        tags = (ROOT / "ProjectSettings/TagManager.asset").read_text()
+        layers = tags.split("  layers:", 1)[1].split("\n  m_", 1)[0].splitlines()[1:]
+        self.assertEqual(layers[15].strip(), "- Loose Object")
+        helper = (ASSETS / "Scripts/Other/LooseObject.cs").read_text()
+        self.assertIn('LayerName = "Loose Object"', helper)
+        motor = (ASSETS / "Scripts/Character/Player/PlayerLocomotion.cs").read_text()
+        # Ground, landing, wall, air-steer and aim queries skip loose objects AND triggers
+        # (pickup interaction spheres used to hold the player up).
+        self.assertIn("_ignoreForGroundCheck = ~(1 << 8 | 1 << 11 | LooseObject.Mask);", motor)
+        for query in re.findall(r"Physics\.Raycast\([^;]*_ignoreForGroundCheck[^;]*;", motor):
+            self.assertIn("QueryTriggerInteraction.Ignore", query)
+        self.assertIn("Physics.DefaultRaycastLayers & ~LooseObject.Mask", method(motor, "CanStand"))
+        # Contacts are ignored on the player's side only; the player pushes them instead.
+        self.assertIn("capsule.excludeLayers |= LooseObject.Mask;", motor)
+        push = method(motor, "PushLooseObjects")
+        self.assertIn("body.isKinematic", push)
+        self.assertIn("body.AddForce(direction * (target - current), ForceMode.VelocityChange);", push)
+        self.assertNotIn("rigidbody.", push.replace("rigidbody.linearVelocity", ""))  # never moves the player
+        manager = (ASSETS / "Scripts/Character/Player/PlayerManager.cs").read_text()
+        fixed = method(manager, "FixedUpdate")
+        self.assertGreater(fixed.index("PushLooseObjects(delta)"), fixed.index("HandleFalling("))
+        ragdoll = (ASSETS / "Scripts/Other/Ragdoll/RagdollController.cs").read_text()
+        self.assertIn("LooseObject.Assign(collider.gameObject);", method(ragdoll, "RagdollModeOn"))
+        self.assertIn("ragdollLimbLayers[i]", method(ragdoll, "RagdollModeOff"))
+        pickup = (ASSETS / "Scripts/Items/weaponPickup.cs").read_text()
+        awake = method(pickup, "Awake")
+        self.assertIn("LooseObject.Assign(gameObject);", awake)
+        self.assertIn("AddComponent<Rigidbody>()", awake)
+        self.assertIn("Sleep()", pickup)
+
     def test_crouch_release_and_standing_actions_require_headroom(self):
         source = (ASSETS / "Scripts/Character/Player/PlayerLocomotion.cs").read_text()
         release = method(source, "UpdateCrouch")

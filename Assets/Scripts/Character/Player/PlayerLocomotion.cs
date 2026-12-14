@@ -248,7 +248,7 @@ namespace BON
                 Vector3 currentTop = capsule.transform.TransformPoint(capsule.center + Vector3.up * (capsule.height * 0.5f - capsule.radius));
                 Vector3 standingTop = capsule.transform.TransformPoint(_standingCenters[i] + Vector3.up * (_standingHeights[i] * 0.5f - capsule.radius));
                 int count = Physics.OverlapCapsuleNonAlloc(currentTop, standingTop, radius * 0.98f, _headroomHits,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                    Physics.DefaultRaycastLayers & ~LooseObject.Mask, QueryTriggerInteraction.Ignore);
                 if (count == _headroomHits.Length) return false;
                 for (int h = 0; h < count; h++)
                     if (!_headroomHits[h].transform.IsChildOf(transform) &&
@@ -276,8 +276,13 @@ namespace BON
             _overrideLayerIndex = playerAnimatorHandler.animator.GetLayerIndex("Override");
 
             playerManager.isGrounded = true;
-            _ignoreForGroundCheck = ~(1 << 8 | 1 << 11);
+            // Loose objects (items, bodies) never count as ground, walls or headroom.
+            _ignoreForGroundCheck = ~(1 << 8 | 1 << 11 | LooseObject.Mask);
             Physics.IgnoreCollision(characterCollider, characterCollisionBlockerCollider, true);
+            // ...and never push the player: contacts with them are ignored on the player's
+            // side, and PushLooseObjects moves them instead.
+            foreach (var capsule in _crouchCapsules)
+                if (capsule != null) capsule.excludeLayers |= LooseObject.Mask;
         }
 
         #region Movement
@@ -651,7 +656,8 @@ namespace BON
             Vector3 _origin = myTransform.position;
             _origin.y += _groundDetectionRayStartPoint;
 
-            bool _wallAhead = Physics.Raycast(_origin, myTransform.forward, out _hit, 0.4f, _ignoreForGroundCheck);
+            // Triggers (pickup interaction spheres etc.) are never walls or ground.
+            bool _wallAhead = Physics.Raycast(_origin, myTransform.forward, out _hit, 0.4f, _ignoreForGroundCheck, QueryTriggerInteraction.Ignore);
 
             if(_wallAhead)
                 moveDirection = Vector3.zero;
@@ -667,7 +673,7 @@ namespace BON
                 float _verticalSpeed = rigidbody.linearVelocity.y;
                 RaycastHit anticipationHit = default;
                 bool _landingSoon = _verticalSpeed < 0 && Physics.Raycast(_origin, -Vector3.up,
-                    out anticipationHit, _groundDetectionRayStartPoint - _verticalSpeed * _landAnticipationTime, _ignoreForGroundCheck);
+                    out anticipationHit, _groundDetectionRayStartPoint - _verticalSpeed * _landAnticipationTime, _ignoreForGroundCheck, QueryTriggerInteraction.Ignore);
                 float groundProximity = _landingSoon
                     ? 1f - Mathf.Clamp01(Mathf.Max(0f, anticipationHit.distance - _groundDetectionRayStartPoint) /
                         Mathf.Max(0.001f, -_verticalSpeed * _landAnticipationTime))
@@ -709,7 +715,7 @@ namespace BON
 
             // Don't look for ground while still rising from a jump, or it would snap us straight back down
             bool _isRising = playerManager.isAirborne && rigidbody.linearVelocity.y > 0;
-            bool _groundFound = !_isRising && Physics.Raycast(_origin, -Vector3.up, out _hit, _minimumDistanceNeededToBeginFall, _ignoreForGroundCheck);
+            bool _groundFound = !_isRising && Physics.Raycast(_origin, -Vector3.up, out _hit, _minimumDistanceNeededToBeginFall, _ignoreForGroundCheck, QueryTriggerInteraction.Ignore);
             bool _justLanded = false;
 
             // While airborne, only touch down once the feet actually reach the ground this tick,
@@ -789,6 +795,64 @@ namespace BON
                 myTransform.position = _targetPosition;
             }
         }
+        [Header("Loose Objects")]
+        [Tooltip("Fastest the player can shove an item or body aside (m/s)")]
+        [Min(0f)] [SerializeField] private float _looseObjectMaxPushSpeed = 6f;
+        private readonly Collider[] _looseHits = new Collider[24];
+
+        // Items and bodies move out of the player's way; nothing pushes back, because the
+        // player's capsules exclude the Loose Object layer and its ground/wall checks skip it.
+        // The query reaches the feet, since the floating capsule doesn't touch things on the floor.
+        public void PushLooseObjects(float delta)
+        {
+            int mask = LooseObject.Mask;
+            if (mask == 0 || characterCollider == null || !characterCollider.enabled) return;
+            Transform capsuleTransform = characterCollider.transform;
+            Vector3 scale = capsuleTransform.lossyScale;
+            float radius = characterCollider.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
+            Vector3 basePosition = myTransform.position;
+            Vector3 bottom = basePosition + Vector3.up * (radius + 0.02f);
+            Vector3 top = capsuleTransform.TransformPoint(characterCollider.center +
+                Vector3.up * (characterCollider.height * 0.5f - characterCollider.radius));
+            int count = Physics.OverlapCapsuleNonAlloc(bottom, top, radius, _looseHits, mask, QueryTriggerInteraction.Ignore);
+            Vector3 playerVelocity = Vector3.ProjectOnPlane(rigidbody.linearVelocity, Vector3.up);
+            float step = Mathf.Max(delta, 0.001f);
+            for (int i = 0; i < count; i++)
+            {
+                Collider other = _looseHits[i];
+                Rigidbody body = other.attachedRigidbody;
+                if (body == null || body.isKinematic || body.transform.IsChildOf(myTransform)) continue;
+                Vector3 axis = new Vector3(basePosition.x, Mathf.Clamp(other.bounds.center.y, bottom.y, top.y), basePosition.z);
+                Vector3 away = Vector3.ProjectOnPlane(other.ClosestPoint(axis) - axis, Vector3.up);
+                float depth = Mathf.Max(0f, radius - away.magnitude);
+                // Centre inside the object: push along the player's travel, else straight out.
+                if (away.sqrMagnitude < 0.000001f)
+                {
+                    away = playerVelocity.sqrMagnitude > 0.0001f ? playerVelocity
+                        : Vector3.ProjectOnPlane(body.worldCenterOfMass - basePosition, Vector3.up);
+                    depth = radius;
+                }
+                if (away.sqrMagnitude < 0.000001f) away = myTransform.forward;
+                Vector3 direction = away.normalized;
+                // Objects squarely in the path get knocked aside instead of being bulldozed
+                // ahead of the player for the whole walk.
+                if (playerVelocity.sqrMagnitude > 0.0001f)
+                {
+                    Vector3 travel = playerVelocity.normalized;
+                    if (Vector3.Dot(direction, travel) > 0.5f)
+                    {
+                        Vector3 side = Vector3.Cross(Vector3.up, travel);
+                        if (Vector3.Dot(body.worldCenterOfMass - basePosition, side) < 0f) side = -side;
+                        direction = (direction * 0.5f + side).normalized;
+                    }
+                }
+                float target = Mathf.Min(_looseObjectMaxPushSpeed,
+                    Mathf.Max(0f, Vector3.Dot(playerVelocity, direction)) + 0.5f * depth / step);
+                float current = Vector3.Dot(body.linearVelocity, direction);
+                if (current < target) body.AddForce(direction * (target - current), ForceMode.VelocityChange);
+            }
+        }
+
         private void BecomeAirborne()
         {
             Vector3 _horizontal = rigidbody.linearVelocity;

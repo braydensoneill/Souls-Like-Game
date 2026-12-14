@@ -18,6 +18,7 @@ namespace BON
 
         private Collider[] ragdollLimbColliders;
         private Rigidbody[] ragdollLimbRigidbodies;
+        private int[] ragdollLimbLayers;
 
         // ragdoll state
         private bool isRagdolling;
@@ -34,6 +35,9 @@ namespace BON
             // get the character's limbs' components
             ragdollLimbColliders = characterSprite.GetComponentsInChildren<Collider>();
             ragdollLimbRigidbodies = characterSprite.GetComponentsInChildren<Rigidbody>();
+            ragdollLimbLayers = new int[ragdollLimbColliders.Length];
+            for (int i = 0; i < ragdollLimbColliders.Length; i++)
+                ragdollLimbLayers[i] = ragdollLimbColliders[i].gameObject.layer;
 
             isRagdolling = false;
 
@@ -51,9 +55,13 @@ namespace BON
             foreach (Collider collider in allColliders)
                 collider.enabled = false;
 
-            // Enable the ragdoll limb colliders
+            // Enable the ragdoll limb colliders. A body is a loose object: the player
+            // shoves it aside but can never stand on it or be pushed by it.
             foreach (Collider collider in ragdollLimbColliders)
+            {
                 collider.enabled = true;
+                LooseObject.Assign(collider.gameObject);
+            }
 
             // Disable kinematic mode on ragdoll rigidbodies to allow physics interaction
             foreach (Rigidbody rigidbody in ragdollLimbRigidbodies)
@@ -65,9 +73,12 @@ namespace BON
 
         public void RagdollModeOff()
         {
-            // Disable ragdoll colliders
-            foreach(Collider collider in ragdollLimbColliders)
-                collider.enabled = false;
+            // Disable ragdoll colliders and restore their original layers
+            for (int i = 0; i < ragdollLimbColliders.Length; i++)
+            {
+                ragdollLimbColliders[i].enabled = false;
+                ragdollLimbColliders[i].gameObject.layer = ragdollLimbLayers[i];
+            }
 
             // Enable kinematic mode on ragdoll rigidbodies
             foreach (Rigidbody rigidbody in ragdollLimbRigidbodies)

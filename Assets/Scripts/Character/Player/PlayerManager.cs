@@ -119,6 +119,7 @@ namespace BON
             playerLocomotion.HandleMovement(delta);
             playerLocomotion.HandleFalling(delta, playerLocomotion.moveDirection);
             playerLocomotion.HandleRotation(delta);
+            playerLocomotion.PushLooseObjects(delta);
         }
 
         private void LateUpdate()
