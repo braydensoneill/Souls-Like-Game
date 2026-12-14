@@ -11,7 +11,7 @@ namespace BON
         {
             Circle, Coins, Weight, Sword, OneHand, TwoHands, Mana, Bow,
             Helmet, LeftShoulder, Amulet, RightShoulder, Chest, LeftHand, Legs, RightHand, Boots, MainHand, OffHand,
-            WizardHat, Potion, Bag, Square2D, Cube3D, Heart, Shield, Arrow,
+            Spellbook, Potion, More, Square2D, Cube3D, Heart, Shield, Arrow,
             ShortSword, LongSword, GreatSword, Axe, GreatAxe, Mace, GreatMace, Staff, Scroll
         }
         public Kind symbol;
@@ -113,15 +113,20 @@ namespace BON
                     Polygon(mesh, new Vector2(.04f, .60f), new Vector2(.12f, .60f), new Vector2(.22f, .515f), new Vector2(.14f, .515f));
                     Polygon(mesh, new Vector2(.04f, .40f), new Vector2(.14f, .485f), new Vector2(.22f, .485f), new Vector2(.12f, .40f));
                     break;
-                case Kind.WizardHat:
-                    // Brim, separate band, a cone that bends over at the tip, and a sparkle.
-                    Ellipse(mesh, .46f, .20f, .44f, .10f);
-                    Polygon(mesh, new Vector2(.23f, .335f), new Vector2(.67f, .335f), new Vector2(.65f, .395f), new Vector2(.25f, .395f));
-                    Polygon(mesh, new Vector2(.25f, .42f), new Vector2(.65f, .42f), new Vector2(.56f, .62f), new Vector2(.33f, .62f));
-                    Polygon(mesh, new Vector2(.33f, .62f), new Vector2(.56f, .62f), new Vector2(.49f, .76f), new Vector2(.38f, .77f));
-                    Polygon(mesh, new Vector2(.38f, .77f), new Vector2(.495f, .76f), new Vector2(.23f, .93f));
-                    Polygon(mesh, new Vector2(.80f, .62f), new Vector2(.835f, .75f), new Vector2(.80f, .88f), new Vector2(.765f, .75f));
-                    Polygon(mesh, new Vector2(.67f, .75f), new Vector2(.80f, .785f), new Vector2(.93f, .75f), new Vector2(.80f, .715f));
+                case Kind.Spellbook:
+                    // Mirrored pages with a narrow spine and a star rising above the fold.
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        Vector2 Page(float x, float y) => new Vector2(.5f + side * x, y);
+                        Polygon(mesh, Page(.04f,.20f), Page(.36f,.30f), Page(.36f,.70f),
+                            Page(.22f,.67f), Page(.04f,.54f));
+                    }
+                    Stroke(mesh,.05f, .045f,.60f, .045f,.21f, .25f,.17f, .50f,.075f,
+                        .75f,.17f, .955f,.21f, .955f,.60f);
+                    Polygon(mesh, new Vector2(.50f,.99f), new Vector2(.555f,.79f),
+                        new Vector2(.50f,.60f), new Vector2(.445f,.79f));
+                    Polygon(mesh, new Vector2(.33f,.79f), new Vector2(.50f,.845f),
+                        new Vector2(.67f,.79f), new Vector2(.50f,.735f));
                     break;
                 case Kind.Potion:
                     Block(mesh,.39f,.87f,.22f,.09f); Block(mesh,.33f,.76f,.34f,.065f);
@@ -129,12 +134,9 @@ namespace BON
                     Polygon(mesh,new Vector2(.29f,.32f),new Vector2(.70f,.39f),new Vector2(.68f,.24f),new Vector2(.60f,.17f),new Vector2(.40f,.17f),new Vector2(.32f,.23f));
                     Ellipse(mesh,.45f,.46f,.04f,.04f);
                     break;
-                case Kind.Bag:
-                    Polygon(mesh,new Vector2(.27f,.93f),new Vector2(.73f,.93f),new Vector2(.60f,.74f),new Vector2(.40f,.74f));
-                    Block(mesh,.34f,.63f,.32f,.063f);
-                    Stroke(mesh,.075f, .38f,.57f, .22f,.42f, .15f,.22f, .21f,.11f, .39f,.065f, .61f,.065f, .79f,.11f, .85f,.22f, .78f,.42f, .62f,.57f);
-                    Stroke(mesh,.055f, .46f,.55f, .38f,.38f); Stroke(mesh,.055f, .55f,.55f, .60f,.30f);
-                    Stroke(mesh,.05f, .65f,.66f, .79f,.70f, .87f,.62f);
+                case Kind.More:
+                    for (int dot = -1; dot <= 1; dot++)
+                        Ellipse(mesh, .5f + dot * .29f, .5f, .085f, .085f);
                     break;
                 case Kind.Arrow:
                     Stroke(mesh,.07f,.16f,.16f,.79f,.79f);

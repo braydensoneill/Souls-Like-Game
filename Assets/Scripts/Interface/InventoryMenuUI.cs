@@ -3,6 +3,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 using UIColours = BON.ColourCodes.Interface;
 
@@ -15,8 +16,8 @@ namespace BON
         private static readonly string[] Pages = { "Journal", "Inventory", "Skills", "System" };
         private static readonly InventorySymbol.Kind[] CategorySymbols =
         {
-            InventorySymbol.Kind.Sword, InventorySymbol.Kind.Bow, InventorySymbol.Kind.WizardHat,
-            InventorySymbol.Kind.Chest, InventorySymbol.Kind.Potion, InventorySymbol.Kind.Bag
+            InventorySymbol.Kind.Sword, InventorySymbol.Kind.Bow, InventorySymbol.Kind.Spellbook,
+            InventorySymbol.Kind.Chest, InventorySymbol.Kind.Potion, InventorySymbol.Kind.More
         };
         private UIManager manager;
         private PlayerInventory inventory;
@@ -56,6 +57,8 @@ namespace BON
         private bool refreshPending;
         private float refreshHeaderAt;
         private CursorLockMode previousLock;
+        private InputAction navigationAction;
+        private readonly List<(int index, InputBinding original)> suppressedKeys = new List<(int, InputBinding)>(4);
         private bool previousCursor;
         public int CurrentTab => mainTab;
         public bool DetailsVisible => detailStats.gameObject.activeSelf;
@@ -399,6 +402,35 @@ namespace BON
             return fill.GetComponent<Image>();
         }
 
+        private void OnEnable()
+        {
+            // Unity's default Navigate composite binds both arrows and WASD. Only change UI input.
+            var events = EventSystem.current;
+            if (events == null || !events.TryGetComponent<InputSystemUIInputModule>(out var module) || module.move == null) return;
+            navigationAction = module.move.action;
+            if (navigationAction == null) return;
+            for (int i = 0; i < navigationAction.bindings.Count; i++)
+            {
+                var binding = navigationAction.bindings[i];
+                switch (binding.effectivePath?.ToLowerInvariant())
+                {
+                    case "<keyboard>/w": case "<keyboard>/a": case "<keyboard>/s": case "<keyboard>/d":
+                        suppressedKeys.Add((i, binding));
+                        binding.overridePath = string.Empty;
+                        navigationAction.ApplyBindingOverride(i, binding);
+                        break;
+                }
+            }
+        }
+
+        private void OnDisable()
+        {
+            foreach (var key in suppressedKeys)
+                navigationAction.ApplyBindingOverride(key.index, key.original);
+            suppressedKeys.Clear();
+            navigationAction = null;
+        }
+
         public void Show()
         {
             if (!gameObject.activeSelf) { previousLock = Cursor.lockState; previousCursor = Cursor.visible; }
@@ -560,26 +592,37 @@ namespace BON
             if (rows.Count > 0) Focus(rows[mainTab == 1 ? Mathf.Clamp(scroll.FirstRow, 0, rows.Count - 1) : 0].gameObject);
         }
         private bool IsEquipped(Item item) => item == inventory.rightWeapon || item == inventory.leftWeapon || item == inventory.currentSpell;
-        private void UpdateRowStyles()
+        private void SetFocusedRow(int index)
         {
-            for (int i = 0; i < rows.Count; i++)
-            {
-                if (rows[i] == null) continue;
-                bool equipped = i < entries.Count && IsEquipped(entries[i].item);
-                var highlight = rows[i].transform.Find("Equipped highlight");
-                highlight.gameObject.SetActive(equipped || i == selected);
-                highlight.Find("Frame").gameObject.SetActive(equipped);
-                highlight.GetComponent<Image>().color = !equipped ? UIColours.Selection :
-                    i == selected ? UIColours.EquippedRowSelected : UIColours.EquippedRow;
-                rows[i].transform.Find("Label").GetComponent<TextMeshProUGUI>().color = Paper;
-            }
+            if (selected == index) return;
+            StyleRow(selected, false);
+            selected = index;
+            StyleRow(selected, true);
+        }
+
+        private void StyleRow(int index, bool focused)
+        {
+            if (index < 0 || index >= rows.Count || rows[index] == null) return;
+            var row = rows[index].transform;
+            bool equipped = IsEquipped(entries[index].item);
+            var highlight = row.Find("Equipped highlight");
+            // Only idle equipment fades. Focus needs contrast all the way to the stack count.
+            highlight.GetComponent<UIRoundedCorners>().RightAlpha = focused ? 1f : .2f;
+            highlight.GetComponent<Image>().color = !focused ? UIColours.EquippedRow :
+                equipped ? UIColours.EquippedRowSelected : UIColours.RowFocus;
+            highlight.Find("Frame").gameObject.SetActive(equipped && !focused);
+            highlight.gameObject.SetActive(equipped || focused);
+            Color ink = focused ? UIColours.RowFocusInk : Paper;
+            row.Find("Label").GetComponent<TextMeshProUGUI>().color = ink;
+            row.Find("Thumbnail/Icon").GetComponent<InventorySymbol>().color = ink;
+            var extra = row.Find("Quantity") ?? row.Find("Slot");
+            if (extra != null) extra.GetComponent<TextMeshProUGUI>().color = !focused && extra.name == "Slot" ? Muted : ink;
         }
         public void SelectItem(int index, bool reveal)
         {
             if (index < 0 || index >= entries.Count) return;
             if (IsChoosingEquipmentSlot && pendingRow != index) CancelEquipmentTargets(false);
-            selected = index;
-            UpdateRowStyles();
+            SetFocusedRow(index);
             if (reveal && mainTab == 1) scroll.Reveal(index);
             ShowDetails(entries[index].item);
         }
@@ -588,8 +631,7 @@ namespace BON
             // Preserve the clicked row while the pointer crosses the gap to its slot targets.
             if (index >= 0 && IsChoosingEquipmentSlot && pendingRow == index) return;
             if (index >= 0 && selected != index) return;
-            selected = -1;
-            UpdateRowStyles();
+            SetFocusedRow(-1);
             ShowDetails(null);
         }
         public void ActivateItem(int index)

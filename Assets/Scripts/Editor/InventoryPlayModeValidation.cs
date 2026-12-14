@@ -180,8 +180,8 @@ namespace BON.Editor
                         pair[1] + " is right-anchored beside its count");
                 }
                 check(bodyTint.a < .9f, "body retains a translucent glass tint");
-                InventorySymbol.Kind[] expectedCategoryIcons = { InventorySymbol.Kind.Sword, InventorySymbol.Kind.Bow, InventorySymbol.Kind.WizardHat,
-                    InventorySymbol.Kind.Chest, InventorySymbol.Kind.Potion, InventorySymbol.Kind.Bag };
+                InventorySymbol.Kind[] expectedCategoryIcons = { InventorySymbol.Kind.Sword, InventorySymbol.Kind.Bow, InventorySymbol.Kind.Spellbook,
+                    InventorySymbol.Kind.Chest, InventorySymbol.Kind.Potion, InventorySymbol.Kind.More };
                 foreach (InventoryCategory category in Enum.GetValues(typeof(InventoryCategory)))
                 {
                     var tab = body.Find("Inventory page/" + category);
@@ -275,10 +275,17 @@ namespace BON.Editor
                     firstRow.transform.Find("Separator") == null, "row has a type glyph and no separator");
                 check(firstRow.transform.Find("Equipped highlight").GetComponent<UIRoundedCorners>().Radius == 6 &&
                     firstRow.transform.Find("Equipped highlight").gameObject.activeSelf, "hover uses the same rounded background");
+                var focusFill = firstRow.transform.Find("Equipped highlight");
+                check(focusFill.GetComponent<UIRoundedCorners>().RightAlpha == 1 && focusFill.GetComponent<Image>().color == ColourCodes.Interface.RowFocus &&
+                    firstRow.transform.Find("Label").GetComponent<TMPro.TextMeshProUGUI>().color == ColourCodes.Interface.RowFocusInk &&
+                    firstRow.transform.Find("Thumbnail/Icon").GetComponent<InventorySymbol>().color == ColourCodes.Interface.RowFocusInk,
+                    "full-width parchment focus with charcoal name and glyph");
                 var inspected = GameObject.Find("Inspected item");
                 check(!model.gameObject.activeSelf && inspected != null && inspected.GetComponentInChildren<Renderer>() != null &&
                     inspected.GetComponentInChildren<MonoBehaviour>() == null, "hover swaps the player for a display-only model");
                 firstRow.OnPointerExit(new PointerEventData(EventSystem.current));
+                check(!focusFill.gameObject.activeSelf && firstRow.transform.Find("Thumbnail/Icon").GetComponent<InventorySymbol>().color == ColourCodes.Interface.Text,
+                    "pointer exit restores idle icon and row");
                 check(!menu.DetailsVisible && model.gameObject.activeSelf && details.Find("Player summary").gameObject.activeSelf, "pointer exit restores character and stats");
                 menu.FocusFirstItem();
                 check(menu.DetailsVisible, "controller focus reveals details");
@@ -362,10 +369,11 @@ namespace BON.Editor
                 menu.SelectItem(0, false);
                 check(equippedGlow.GetComponent<Image>().color == ColourCodes.Interface.EquippedRowSelected, "equipped row stays yellow-tinted while hovered or selected");
                 check(ColourCodes.Interface.EquippedRowSelected.a > ColourCodes.Interface.EquippedRow.a &&
-                    equippedRow.transform.Find("Label").GetComponent<TMPro.TextMeshProUGUI>().color == ColourCodes.Interface.Text,
+                    glowFill.RightAlpha == 1 && equippedRow.transform.Find("Label").GetComponent<TMPro.TextMeshProUGUI>().color == ColourCodes.Interface.RowFocusInk,
                     "equipped focus strengthens the tint while keeping readable label text");
                 menu.SelectItem(1, false); menu.ClearHighlight();
-                check(equippedGlow.GetComponent<Image>().color == ColourCodes.Interface.EquippedRow, "equipped shading survives moving focus to another item");
+                check(equippedGlow.GetComponent<Image>().color == ColourCodes.Interface.EquippedRow && glowFill.RightAlpha < 1 &&
+                    equippedGlow.Find("Frame").gameObject.activeSelf, "equipped shading survives moving focus to another item");
                 equippedRow.GetComponent<Button>().onClick.Invoke();
                 check(inventory.rightWeapon.isUnarmed && !menu.IsChoosingEquipmentSlot, "clicking equipped main hand unequips");
                 yield return null; yield return null;
@@ -442,6 +450,12 @@ namespace BON.Editor
                     "unequipping removes the persistent highlight");
                 menu.SwitchCategory(InventoryCategory.Consumables);
                 check(scroll.itemCount == 3 && inventory.GetItems(InventoryCategory.Consumables)[2].quantity == 2, "consumable grid has 20/20/2 stacks");
+                var stackRow = scroll.content.GetComponentsInChildren<InventoryGridCell>().First(row => row.index == 0);
+                stackRow.OnPointerEnter(pointer);
+                var countText = stackRow.transform.Find("Quantity").GetComponent<TMPro.TextMeshProUGUI>();
+                check(countText.color == ColourCodes.Interface.RowFocusInk, "hover also inverts stack count");
+                stackRow.OnPointerExit(pointer);
+                check(countText.color == ColourCodes.Interface.Text, "stack count returns to ivory");
                 menu.SwitchCategory(InventoryCategory.Range);
                 check(scroll.itemCount == 1 && inventory.GetItems(InventoryCategory.Range)[0].quantity == 100000, "ammunition grid has a single large stack");
                 menu.SwitchCategory(InventoryCategory.Armour);
@@ -482,6 +496,8 @@ namespace BON.Editor
 
                 // Exercise actual input devices and action bindings, not only direct page methods.
                 keyboard = InputSystem.AddDevice<Keyboard>();
+                var navigate = EventSystem.current.GetComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>().move.action;
+                var originalPaths = navigate.bindings.Select(binding => binding.overridePath).ToArray();
                 Key[] keys = { Key.I, Key.C, Key.J, Key.K };
                 int[] tabs = { 1, 1, 0, 2 };
                 for (int i = 0; i < keys.Length; i++)
@@ -500,6 +516,7 @@ namespace BON.Editor
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Tab));
                 yield return null; yield return null;
                 check(!manager.IsInterfaceOpen, "Tab closes interface");
+                check(navigate.bindings.Select(binding => binding.overridePath).SequenceEqual(originalPaths), "closing restores original navigation overrides");
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState()); yield return null;
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape));
                 yield return null; yield return null;
@@ -530,6 +547,20 @@ namespace BON.Editor
                 check(manager.IsInterfaceOpen && menu.CurrentTab == 3, "controller Select restores System");
                 InputSystem.QueueStateEvent(pad, new GamepadState()); yield return null;
                 menu.SwitchTab(1); menu.SwitchCategory(InventoryCategory.Melee);
+                menu.SetLoadoutMode(false);
+                EventSystem.current.SetSelectedGameObject(scroll.gameObject);
+                foreach (var key in new[] { Key.W, Key.A, Key.S, Key.D })
+                {
+                    InputSystem.QueueStateEvent(keyboard, new KeyboardState(key));
+                    yield return null; yield return null;
+                    check(navigate.ReadValue<Vector2>() == Vector2.zero && EventSystem.current.currentSelectedGameObject == scroll.gameObject,
+                        key + " does not navigate the interface");
+                    InputSystem.QueueStateEvent(keyboard, new KeyboardState()); yield return null;
+                }
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.DownArrow));
+                yield return null; yield return null;
+                check(EventSystem.current.currentSelectedGameObject.GetComponent<InventoryGridCell>() != null, "Down arrow still focuses an inventory item");
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState()); yield return null;
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.E));
                 yield return null; yield return null;
                 check(scroll.itemCount == 1, "E selects Range category");

@@ -29,7 +29,9 @@ namespace BON
             public static readonly Color Divider = new Color(Accent.r, Accent.g, Accent.b, .16f);
             public static readonly Color Selection = new Color(.27f, .24f, .20f, .68f);
             public static Color EquippedRow => new Color(Accent.r, Accent.g, Accent.b, .30f);
-            public static Color EquippedRowSelected => new Color(Accent.r, Accent.g, Accent.b, .42f);
+            public static readonly Color RowFocus = new Color32(234, 221, 192, 245);
+            public static Color RowFocusInk => interface_background_tint_colour;
+            public static Color EquippedRowSelected => Accent;
             public static Color EquippedFrame => new Color(Accent.r, Accent.g, Accent.b, .55f);
             public static readonly Color ToggleIconActive = BackgroundOverlay(1f);
             public static readonly Color Hitpoints = new Color(.78f, .16f, .19f);
