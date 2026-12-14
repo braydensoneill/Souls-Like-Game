@@ -188,6 +188,9 @@ namespace BON
         private bool _bufferedSprintJump;
         [Tooltip("Ignore tiny stick drift when choosing a roll direction")]
         [Range(0.01f, 0.5f)] [SerializeField] private float _rollDirectionDeadZone = 0.1f;
+        [Tooltip("Fraction of the roll protected from melee hits, starting immediately.")]
+        // Medium roll: 13 protected frames followed by 8 recovery frames.
+        [Range(0f, 1f)] [SerializeField] private float _rollMeleeInvulnerability = 13f / 21f;
         private Vector3 _bufferedRollDirection;
         private Vector3 _activeRollDirection;
         private int _rollStartFrame = -1;
@@ -577,8 +580,14 @@ namespace BON
             _rollStartFrame = -1;
         }
 
-        private bool OwnsRollMotion()
+        public bool HasRollIFrames => OwnsRollMotion(out float progress) && progress < _rollMeleeInvulnerability;
+
+        private bool OwnsRollMotion() => OwnsRollMotion(out _);
+
+        private bool OwnsRollMotion(out float progress)
         {
+            // The Animator may not have evaluated the crossfade on the first physics tick.
+            progress = 0f;
             Animator animator = playerAnimatorHandler.animator;
             if (_activeRollDirection.sqrMagnitude < 0.5f || playerStats.isDead ||
                 !animator.enabled || !animator.GetBool("isInteracting")) return false;
@@ -586,6 +595,7 @@ namespace BON
             AnimatorStateInfo state = animator.IsInTransition(_overrideLayerIndex)
                 ? animator.GetNextAnimatorStateInfo(_overrideLayerIndex)
                 : animator.GetCurrentAnimatorStateInfo(_overrideLayerIndex);
+            progress = state.normalizedTime;
             return state.IsName("Override.Roll");
         }
 

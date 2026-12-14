@@ -9,6 +9,8 @@ namespace BON
         private PlayerManager playerManager;
         private PlayerAnimatorHandler animatorHandler;
 
+        [Range(0f, 1f)] [SerializeField] private float blockDamageReduction = 0.5f;
+
         [Header("Resource Bars")]
         public HealthBar health_Bar;
         public ManaBar mana_Bar;
@@ -66,7 +68,7 @@ namespace BON
                 return mana_Max;
         }
 
-        public void TakeHealthDamage(float _amount)
+        public void TakeHealthDamage(float _amount, bool blockable = false)
         {
             playerManager.MarkInCombat();
 
@@ -76,10 +78,10 @@ namespace BON
             if (isDead)
                 return;
 
-            health_Current -= _amount;
+            bool blocked = blockable && animatorHandler.CanBlockHit;
+            health_Current -= blocked ? _amount * (1f - blockDamageReduction) : _amount;
 
             health_Bar.SetCurrentBarValue(health_Current);
-            animatorHandler.PlayTargetAnimation("Damage_01", true);
 
             if(health_Current <= 0)
             {
@@ -87,6 +89,10 @@ namespace BON
                 animatorHandler.PlayTargetAnimation("Dead_01", true);
                 isDead = true;
             }
+            else if (blocked)
+                animatorHandler.PlayBlockReaction();
+            else
+                animatorHandler.PlayTargetAnimation("Damage_01", true);
         }
 
         public void TakeHealthDamageNoAnimation(int _amount)

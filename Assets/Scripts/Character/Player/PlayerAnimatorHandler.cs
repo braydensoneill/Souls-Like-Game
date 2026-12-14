@@ -52,8 +52,10 @@ namespace BON
         [Header("Guard Presentation")]
         [Min(0.01f)] [SerializeField] private float _guardBlendTime = 0.1f;
         private int _guardRightLayer = -1, _guardLeftLayer = -1, _guardTwoHandLayer = -1;
+        private int _stationaryGuardLayer = -1, _stationaryGuardHash;
         private int _guardRightHash, _guardLeftHash;
         private BlockingHand _guardHand;
+        private bool _mirroredGuard;
 
         [Header("Shield Guard Placement")]
         [Tooltip("Shield centre height above the body centre. Follows crouching and gait bob. " +
@@ -147,6 +149,7 @@ namespace BON
             _guardRightLayer = animator.GetLayerIndex("Guard Right");
             _guardLeftLayer = animator.GetLayerIndex("Guard Left");
             _guardTwoHandLayer = animator.GetLayerIndex("Guard Two-Handed");
+            _stationaryGuardLayer = animator.GetLayerIndex("Stationary Guard");
             int legacyGuard = animator.GetLayerIndex("Upper Body");
             if (legacyGuard >= 0 && _guardRightLayer >= 0 && _guardLeftLayer >= 0)
                 animator.SetLayerWeight(legacyGuard, 0f);
@@ -233,6 +236,9 @@ namespace BON
             int layer = isLeft ? _guardLeftLayer : _guardRightLayer;
             if (layer < 0 || _weaponSlots == null) return;
             float weight = animator.GetLayerWeight(layer);
+            // The stationary clip already places the arm. Dual shields still need separation.
+            if (_stationaryGuardLayer >= 0 && _guardHand != BlockingHand.Both)
+                weight *= 1f - animator.GetLayerWeight(_stationaryGuardLayer);
             if (weight <= 0.001f) return;
             AnimatorStateInfo state = animator.IsInTransition(layer)
                 ? animator.GetNextAnimatorStateInfo(layer) : animator.GetCurrentAnimatorStateInfo(layer);
@@ -319,25 +325,45 @@ namespace BON
         {
             // Only presentation changes: retain the real blocking/parrying hand in gameplay.
             bool supportedGrip = GuardPoseRules.UseSupportedGrip(hand, playerInventory.rightWeapon, playerInventory.leftWeapon);
-            _guardHand = supportedGrip ? BlockingHand.TwoHanded : hand;
-            if (_guardHand == BlockingHand.TwoHanded && _guardTwoHandLayer >= 0)
+            var pose = supportedGrip ? BlockingHand.TwoHanded : hand;
+            bool mirrored = supportedGrip && hand == BlockingHand.Left;
+            // Input refreshes every frame. Restart the hold only when changing grip.
+            if (pose == BlockingHand.TwoHanded && _guardTwoHandLayer >= 0 &&
+                (_guardHand != pose || _mirroredGuard != mirrored))
             {
-                string state = supportedGrip && hand == BlockingHand.Left ? "Guard Two-Handed.Hold_Left" : "Guard Two-Handed.Hold";
-                int hash = Animator.StringToHash(state);
-                if (animator.HasState(_guardTwoHandLayer, hash) && animator.GetCurrentAnimatorStateInfo(_guardTwoHandLayer).fullPathHash != hash)
-                    animator.Play(hash, _guardTwoHandLayer, 0);
+                animator.Play(mirrored ? "Guard Two-Handed.Hold_Left" : "Guard Two-Handed.Hold", _guardTwoHandLayer, 0f);
             }
+            _guardHand = pose;
+            _mirroredGuard = mirrored;
+            string stationary = pose == BlockingHand.TwoHanded
+                ? (mirrored ? "Stationary Guard.Hold_Left" : "Stationary Guard.Hold")
+                : rightShield && (hand == BlockingHand.Right || hand == BlockingHand.Both) ? "Stationary Guard.ShieldRight"
+                : leftShield && (hand == BlockingHand.Left || hand == BlockingHand.Both) ? "Stationary Guard.ShieldLeft"
+                : null;
+            SelectGuardState(_stationaryGuardLayer, stationary, ref _stationaryGuardHash);
             if (hand != BlockingHand.None) ClearAttackCharge();
             if (hand == BlockingHand.Right || hand == BlockingHand.Both)
-                SelectGuardState(_guardRightLayer, "Guard Right.", rightShield, ref _guardRightHash);
+                SelectGuardState(_guardRightLayer, rightShield ? "Guard Right.Shield" : "Guard Right.Weapon", ref _guardRightHash);
             if (hand == BlockingHand.Left || hand == BlockingHand.Both)
-                SelectGuardState(_guardLeftLayer, "Guard Left.", leftShield, ref _guardLeftHash);
+                SelectGuardState(_guardLeftLayer, leftShield ? "Guard Left.Shield" : "Guard Left.Weapon", ref _guardLeftHash);
         }
 
-        private void SelectGuardState(int layer, string prefix, bool shield, ref int previous)
+        public bool CanBlockHit => playerManager.isBlocking && _guardHand != BlockingHand.None &&
+            !playerManager.isAirborne && animator.enabled && !animator.GetBool("isInteracting");
+
+        public void PlayBlockReaction()
+        {
+            if (_guardHand != BlockingHand.TwoHanded || _jumpOverrideLayer < 0) return;
+            // Keep the arms-only guard active beneath the full-body reaction.
+            animator.CrossFadeInFixedTime(_mirroredGuard ? "Override.BlockReact_Left" : "Override.BlockReact",
+                0.05f, _jumpOverrideLayer, 0f);
+        }
+
+        private void SelectGuardState(int layer, string state, ref int previous)
         {
             if (animator == null || layer < 0) return;
-            int hash = Animator.StringToHash(prefix + (shield ? "Shield" : "Weapon"));
+            if (state == null) { previous = 0; return; }
+            int hash = Animator.StringToHash(state);
             if (hash == previous) return;
             // An invisible layer can select its pose immediately. Blending both the
             // state AND the layer compounds the fade and produces a half-raised guard.
@@ -356,7 +382,9 @@ namespace BON
         private void ClearGuardPresentation()
         {
             _guardHand = BlockingHand.None;
+            _stationaryGuardHash = 0;
             if (animator == null) return;
+            if (_stationaryGuardLayer >= 0) animator.SetLayerWeight(_stationaryGuardLayer, 0f);
             if (_guardRightLayer >= 0) animator.SetLayerWeight(_guardRightLayer, 0f);
             if (_guardLeftLayer >= 0) animator.SetLayerWeight(_guardLeftLayer, 0f);
             if (_guardTwoHandLayer >= 0) animator.SetLayerWeight(_guardTwoHandLayer, 0f);
@@ -373,6 +401,7 @@ namespace BON
             BlendGuard(_guardRightLayer, _guardHand == BlockingHand.Right || _guardHand == BlockingHand.Both, blend);
             BlendGuard(_guardLeftLayer, _guardHand == BlockingHand.Left || _guardHand == BlockingHand.Both, blend);
             BlendGuard(_guardTwoHandLayer, _guardHand == BlockingHand.TwoHanded, blend);
+            BlendGuard(_stationaryGuardLayer, _stationaryGuardHash != 0 && inputManager.moveAmount <= 0.01f, blend);
         }
 
         private void BlendGuard(int layer, bool active, float blend)
