@@ -37,10 +37,11 @@ namespace BON
             if(_other.tag == "Player")
             {
                 PlayerStats playerStats = _other.GetComponent<PlayerStats>();
-                CharacterManager playerCharacterManager = _other.GetComponent<CharacterManager>();
+                PlayerManager playerCharacterManager = _other.GetComponent<PlayerManager>();
 
                 if(playerCharacterManager != null)
                 {
+                    if (playerCharacterManager.HasRollIFrames) return;
                     if(playerCharacterManager.isParrying)
                     {
                         // Check here if you are parryable
@@ -51,7 +52,7 @@ namespace BON
 
                 if(playerStats != null)
                 {
-                    playerStats.TakeHealthDamage(CurrentWeaponDamage);
+                    playerStats.TakeHealthDamage(CurrentWeaponDamage, blockable: true);
                 }    
             }
 

@@ -12,14 +12,59 @@ namespace BON.Editor
         {
             var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>("Assets/Data/Animations/Controllers and Masks/Controllerss/Humanoid.controller");
             var machine = controller.layers.First(layer => layer.name == "Guard Two-Handed").stateMachine;
-            var hold = machine.states.First(state => state.state.name == "Hold").state;
-            var mirrored = machine.states.Select(state => state.state).FirstOrDefault(state => state.name == "Hold_Left");
-            if (mirrored == null) mirrored = machine.AddState("Hold_Left", new Vector3(450, 160));
-            mirrored.motion = hold.motion;
-            mirrored.mirror = true;
-            mirrored.writeDefaultValues = hold.writeDefaultValues;
+            var fullBody = controller.layers.First(layer => layer.name == "Override").stateMachine;
+            var empty = fullBody.states.First(s => s.state.name == "Empty").state;
+            var block = AssetDatabase.LoadAssetAtPath<AnimationClip>(CrouchAnimationSetup.BlockPath);
+            var reaction = AssetDatabase.LoadAssetAtPath<AnimationClip>(CrouchAnimationSetup.ReactPath);
+            if (!block || !reaction || !block.isHumanMotion || !reaction.isHumanMotion)
+                throw new System.InvalidOperationException("Convert the two-handed block clips first.");
+            var stationary = controller.layers.FirstOrDefault(l => l.name == "Stationary Guard")?.stateMachine;
+            if (stationary == null)
+            {
+                stationary = new AnimatorStateMachine { name = "Stationary Guard", hideFlags = HideFlags.HideInHierarchy };
+                AssetDatabase.AddObjectToAsset(stationary, controller);
+                var layers = controller.layers.ToList();
+                layers.Insert(layers.FindIndex(l => l.name == "Guard Two-Handed") + 1, new AnimatorControllerLayer
+                {
+                    name = stationary.name, stateMachine = stationary, defaultWeight = 0f, syncedLayerIndex = -1
+                });
+                controller.layers = layers.ToArray();
+            }
+            foreach (bool left in new[] { false, true })
+            {
+                string suffix = left ? "_Left" : "";
+                string side = left ? "Left" : "Right";
+                var shield = AssetDatabase.LoadAssetAtPath<AnimationClip>(
+                    "Assets/Data/Animations/Humanoid/Attacks/Shield/Block_Shield_" + side + ".anim");
+                SetStationaryPose(stationary, "Hold" + suffix, block, left, new Vector3(300, left ? 120 : 40));
+                SetStationaryPose(stationary, "Shield" + side, shield, false, new Vector3(570, left ? 120 : 40));
+                var hold = machine.states.FirstOrDefault(s => s.state.name == "Hold" + suffix).state
+                    ?? machine.AddState("Hold" + suffix, new Vector3(450, 160));
+                var react = fullBody.states.FirstOrDefault(s => s.state.name == "BlockReact" + suffix).state
+                    ?? fullBody.AddState("BlockReact" + suffix, new Vector3(730, left ? -160 : -260));
+                hold.motion = block;
+                react.motion = reaction;
+                hold.mirror = react.mirror = left;
+                hold.writeDefaultValues = react.writeDefaultValues = machine.defaultState.writeDefaultValues;
+                var back = react.transitions.FirstOrDefault(t => t.destinationState == empty) ?? react.AddTransition(empty);
+                back.hasExitTime = true;
+                back.exitTime = 0.92f;
+                back.hasFixedDuration = true;
+                back.duration = 0.1f;
+                EditorUtility.SetDirty(hold);
+                EditorUtility.SetDirty(react);
+                EditorUtility.SetDirty(back);
+            }
             EditorUtility.SetDirty(controller); AssetDatabase.SaveAssets();
             Debug.Log("Supported one-hand guard uses the existing two-hand sword block, mirrored for a lone left-hand weapon.");
+        }
+
+        private static void SetStationaryPose(AnimatorStateMachine machine, string name, AnimationClip clip, bool mirror, Vector3 position)
+        {
+            var state = machine.states.FirstOrDefault(s => s.state.name == name).state ?? machine.AddState(name, position);
+            state.motion = clip;
+            state.mirror = mirror;
+            EditorUtility.SetDirty(state);
         }
 
         [MenuItem("Tools/Tests/Validate Supported One-Hand Guard")]

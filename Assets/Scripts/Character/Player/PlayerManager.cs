@@ -32,6 +32,7 @@ namespace BON
         public bool isUsingRightHand;
         public bool isUsingLeftHand;
         public bool isInvulnerable;
+        public bool HasRollIFrames => playerLocomotion != null && playerLocomotion.HasRollIFrames;
 
         public bool isBlocking;
         public bool isBlockingLeftHand;

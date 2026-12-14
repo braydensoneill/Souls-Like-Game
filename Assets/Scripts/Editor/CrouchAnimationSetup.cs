@@ -10,7 +10,9 @@ namespace BON.Editor
     public static class CrouchAnimationSetup
     {
         public const string MovementPath = "Assets/Data/Animations/Humanoid/Movement/";
-        public const string BlockPath = "Assets/Data/Animations/Humanoid/Attacks/Melee/TH_Sword_Block_Humanoid.anim";
+        private const string MeleePath = "Assets/Data/Animations/Humanoid/Attacks/Melee/";
+        public const string BlockPath = MeleePath + "TH_Block_Humanoid.anim";
+        public const string ReactPath = MeleePath + "TH_Block_React_Humanoid.anim";
         private const string ControllerPath = "Assets/Data/Animations/Controllers and Masks/Controllerss/Humanoid.controller";
 
         [MenuItem("Tools/Combat/Convert Added Movement Clips")]
@@ -22,7 +24,7 @@ namespace BON.Editor
             var rig = player.GetComponentInChildren<Animator>();
             foreach (string name in new[] { "Crouch_Idle", "Crouch_Walk_Forward", "Crouch_Strafe_Left", "Crouch_Strafe_Right" })
                 Convert(rig, MovementPath + name + ".anim", MovementPath + name + "_Humanoid.anim", name);
-            Convert(rig, "Assets/Data/Animations/Humanoid/Attacks/Melee/TH_Sword_Block.anim", BlockPath, "TH_Sword_Block");
+            ConvertBlocks(rig);
             var forward = AssetDatabase.LoadAssetAtPath<AnimationClip>(MovementPath + "Crouch_Walk_Forward_Humanoid.anim");
             var backward = AssetDatabase.LoadAssetAtPath<AnimationClip>(MovementPath + "Crouch_Walk_Backward.anim");
             if (backward == null)
@@ -40,7 +42,13 @@ namespace BON.Editor
             AssetDatabase.SaveAssets();
         }
 
-        private static void Convert(Animator original, string sourcePath, string destination, string name)
+        public static void ConvertBlocks(Animator rig)
+        {
+            Convert(rig, MeleePath + "TH_Block.anim", BlockPath, "TH_Block");
+            Convert(rig, MeleePath + "TH_Block_React.anim", ReactPath, "TH_Block_React", false);
+        }
+
+        private static void Convert(Animator original, string sourcePath, string destination, string name, bool loop = true)
         {
             var source = AssetDatabase.LoadAssetAtPath<AnimationClip>(sourcePath);
             if (source == null) throw new InvalidOperationException("Missing clip: " + sourcePath);
@@ -134,7 +142,8 @@ namespace BON.Editor
                 for (int c = 0; c < channels.Length; c++)
                 {
                     string property = c < HumanTrait.MuscleCount ? MuscleProperty(HumanTrait.MuscleName[c]) : rootNames[c - HumanTrait.MuscleCount];
-                    float[] values = channels[c]; values[count - 1] = values[0];
+                    float[] values = channels[c];
+                    if (loop) values[count - 1] = values[0];
                     bool constant = values.Max() - values.Min() < 0.0001f;
                     var keys = constant ? new[] { new Keyframe(0, values[0]), new Keyframe(source.length, values[0]) }
                         : values.Select((v, i) => new Keyframe(source.length * i / (count - 1), v)).ToArray();
@@ -147,7 +156,7 @@ namespace BON.Editor
                     AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("", typeof(Animator), property), curve);
                 }
                 var settings = AnimationUtility.GetAnimationClipSettings(clip);
-                settings.startTime = 0; settings.stopTime = source.length; settings.loopTime = true; settings.loopBlend = true;
+                settings.startTime = 0; settings.stopTime = source.length; settings.loopTime = loop; settings.loopBlend = loop;
                 settings.loopBlendOrientation = true; settings.keepOriginalOrientation = true;
                 settings.loopBlendPositionXZ = false; settings.keepOriginalPositionXZ = true;
                 settings.loopBlendPositionY = true; settings.keepOriginalPositionY = true; settings.heightFromFeet = false;
@@ -226,10 +235,8 @@ namespace BON.Editor
             locomotion.speedParameter = "CrouchPlaybackSpeed";
             locomotion.speedParameterActive = true;
             EditorUtility.SetDirty(locomotion);
-            var block = AssetDatabase.LoadAssetAtPath<AnimationClip>(BlockPath);
-            if (block == null || !block.isHumanMotion) throw new InvalidOperationException("Convert the two-handed block first.");
-            var hold = controller.layers.First(l => l.name == "Guard Two-Handed").stateMachine.states.First(s => s.state.name == "Hold").state;
-            hold.motion = block; EditorUtility.SetDirty(hold); EditorUtility.SetDirty(controller); AssetDatabase.SaveAssets();
+            EditorUtility.SetDirty(controller);
+            GuardPresentationSetup.Configure();
         }
     }
 }
