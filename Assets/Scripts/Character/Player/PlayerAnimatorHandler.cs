@@ -51,6 +51,7 @@ namespace BON
 
         [Header("Guard Presentation")]
         [Min(0.01f)] [SerializeField] private float _guardBlendTime = 0.1f;
+        [Range(-90f, 90f)] [SerializeField] private float _guardWeaponAngle = 45f;
         [UnityEngine.Serialization.FormerlySerializedAs("_blockHitPause")]
         [Min(0f)] [SerializeField] private float _blockHitSlowDuration = 0.18f;
         [Range(0.01f, 1f)] [SerializeField] private float _blockHitSpeedMultiplier = 0.2f;
@@ -345,7 +346,8 @@ namespace BON
                 animator.Play(mirrored ? "Guard Two-Handed.Hold_Left" : "Guard Two-Handed.Hold", _guardTwoHandLayer, 0f);
             }
             _guardHand = pose;
-            _mirroredGuard = mirrored;
+            // Remember the supporting grip through the guard's fade-out.
+            if (pose == BlockingHand.TwoHanded) _mirroredGuard = mirrored;
             _shieldHand = rightShield && (hand == BlockingHand.Right || hand == BlockingHand.Both) ? BlockingHand.Right
                 : leftShield && (hand == BlockingHand.Left || hand == BlockingHand.Both) ? BlockingHand.Left
                 : BlockingHand.None;
@@ -425,6 +427,7 @@ namespace BON
             _stationaryGuardHash = 0;
             _pendingRecovery = 0;
             _blockSlowUntil = 0f;
+            SetGuardAngles(0f, 0f);
             if (animator == null) return;
             if (_guardRecoveryLayer >= 0 && animator.enabled && animator.GetCurrentAnimatorStateInfo(_guardRecoveryLayer).IsTag("BlockReaction"))
                 animator.Play("Guard Recovery.Empty", _guardRecoveryLayer, 0f);
@@ -447,6 +450,17 @@ namespace BON
             BlendGuard(_guardLeftLayer, _guardHand == BlockingHand.Left || _guardHand == BlockingHand.Both, blend);
             BlendGuard(_guardTwoHandLayer, _guardHand == BlockingHand.TwoHanded, blend);
             BlendGuard(_stationaryGuardLayer, _stationaryGuardHash != 0 && inputManager.moveAmount <= 0.01f, blend);
+            float both = _guardTwoHandLayer >= 0 ? animator.GetLayerWeight(_guardTwoHandLayer) : 0f;
+            float right = _guardRightLayer >= 0 ? animator.GetLayerWeight(_guardRightLayer) : 0f;
+            float left = _guardLeftLayer >= 0 ? animator.GetLayerWeight(_guardLeftLayer) : 0f;
+            SetGuardAngles(Mathf.Max(right, _mirroredGuard ? 0f : both), Mathf.Max(left, _mirroredGuard ? both : 0f));
+        }
+
+        private void SetGuardAngles(float right, float left)
+        {
+            if (_weaponSlots == null) return;
+            if (_weaponSlots.rightHandSlot != null) _weaponSlots.rightHandSlot.SetGuardAngle(right * _guardWeaponAngle);
+            if (_weaponSlots.leftHandSlot != null) _weaponSlots.leftHandSlot.SetGuardAngle(-left * _guardWeaponAngle);
         }
 
         private void BlendGuard(int layer, bool active, float blend)

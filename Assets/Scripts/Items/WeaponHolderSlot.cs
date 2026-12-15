@@ -38,6 +38,17 @@ namespace BON
         public bool isBackSlot;
         #endregion
         public GameObject currentWeaponModel;
+        private Transform _guardPivot;
+        private Quaternion _restRotation;
+        private float _guardAngle;
+
+        public void SetGuardAngle(float angle)
+        {
+            if (_guardPivot == null || _guardAngle == angle) return;
+            // Pivot-local Y runs along the model. Always start from the authored grip.
+            _guardPivot.localRotation = _restRotation * Quaternion.AngleAxis(angle, Vector3.up);
+            _guardAngle = angle;
+        }
 
         public void UnloadWeapon()
         {
@@ -49,6 +60,8 @@ namespace BON
 
         public void UnloadWeaponAndDestroy()
         {
+            _guardPivot = null;
+            _guardAngle = 0f;
             if(currentWeaponModel != null)
             {
                 currentWeaponModel.SetActive(false);
@@ -69,6 +82,11 @@ namespace BON
 
             currentWeaponModel = Instantiate(weaponItem.modelPrefab, GetMount(weaponItem.isShield), false);
             ResetModelTransform(currentWeaponModel.transform);
+            if (!weaponItem.isShield && !weaponItem.isUnarmed)
+            {
+                _guardPivot = currentWeaponModel.transform.Find("WeaponPivot") ?? currentWeaponModel.transform;
+                _restRotation = _guardPivot.localRotation;
+            }
         }
     }
 }
