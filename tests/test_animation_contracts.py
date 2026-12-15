@@ -463,11 +463,16 @@ class AnimationContracts(unittest.TestCase):
         self.assertEqual(state, self.layer_default_state("Crouch Locomotion"))
         tree = self.blocks[re.search(r"fileID: (-?\d+)", field(upper, "m_Motion"))[1]]
         self.assertEqual(field(tree, "m_BlendType"), "0")
+        self.assertEqual(field(tree, "m_BlendParameter"), "CrouchAmount")
+        idle, moving = re.split(r"\n\s*- serializedVersion: 2\s*\n", tree.split("m_Childs:", 1)[1])[1:]
+        self.assertEqual(self.referenced_clip(idle)[0].stem, "Crouch_Idle_Humanoid")
+        self.assertEqual([float(field(c, "m_Threshold")) for c in (idle, moving)], [0, 1])
+        tree = self.blocks[re.search(r"fileID: (-?\d+)", field(moving, "m_Motion"))[1]]
         self.assertEqual(field(tree, "m_BlendParameter"), "CrouchStride")
         children = re.split(r"\n\s*- serializedVersion: 2\s*\n", tree.split("m_Childs:", 1)[1])[1:]
         clips = [(float(field(c, "m_Threshold")), self.referenced_clip(c)[0].stem,
                   float(field(c, "m_TimeScale"))) for c in children]
-        self.assertEqual(clips, [(-1, "Crouch_Walk_Backward", -1), (0, "Crouch_Idle_Humanoid", 1),
+        self.assertEqual(clips, [(-1, "Crouch_Walk_Backward", -1),
                                  (1, "Crouch_Walk_Forward_Humanoid", 1)])
 
     def test_crouch_directional_tree_resolves_five_unmirrored_directions(self):
@@ -671,8 +676,9 @@ class AnimationContracts(unittest.TestCase):
         # One gait at a time (no cross-gait blends that float the feet), twisted toward
         # the heading and played at a rate matched to the real crouch speed.
         self.assertIn("CrouchGaitRules.Choose(heading, _crouchGait, _crouchGaitHysteresis)", presentation)
-        self.assertIn("SetFloat(CrouchHorizontal, Mathf.Sin(gaitRadians) * amount,", presentation)
-        self.assertIn("SetFloat(CrouchVertical, Mathf.Cos(gaitRadians) * amount,", presentation)
+        self.assertIn("SetFloat(CrouchAmount, amount, _locomotionDampTime, delta)", presentation)
+        self.assertIn("SetFloat(CrouchHorizontal, Mathf.Sin(gaitRadians) * stride)", presentation)
+        self.assertIn("SetFloat(CrouchVertical, Mathf.Cos(gaitRadians) * stride)", presentation)
         self.assertIn("SetFloat(CrouchPlaybackSpeed, CrouchGaitRules.PlaybackSpeed(moveSpeed, amount, authored))", presentation)
         self.assertIn("float crouchSpeed = _crouchSpeed * inputManager.moveAmount;", animation)
         self.assertIn("UpdateCrouchPresentation(IsCrouching, local, planted ? 0f : crouchSpeed,", animation)

@@ -205,7 +205,7 @@ namespace BON.Editor
         {
             if (Application.isPlaying) throw new InvalidOperationException("Set up animation assets outside Play Mode.");
             var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
-            foreach (string parameter in new[] { "CrouchHorizontal", "CrouchVertical", "CrouchStride" })
+            foreach (string parameter in new[] { "CrouchHorizontal", "CrouchVertical", "CrouchStride", "CrouchAmount" })
                 if (!controller.parameters.Any(p => p.name == parameter)) controller.AddParameter(parameter, AnimatorControllerParameterType.Float);
             var layers = controller.layers.ToList();
             int index = layers.FindIndex(l => l.name == "Crouch Locomotion");
@@ -270,12 +270,24 @@ namespace BON.Editor
                 tree = new BlendTree { name = "Crouch Upper Stride" };
                 AssetDatabase.AddObjectToAsset(tree, controller);
             }
-            tree.blendType = BlendTreeType.Simple1D;
-            tree.blendParameter = "CrouchStride";
-            tree.useAutomaticThresholds = false;
-            // Reuse the directional tree's centre column, including reversed playback.
-            tree.children = ((BlendTree)locomotion.motion).children.Where(c => c.position.x == 0f)
+            var direction = tree.children.Select(c => c.motion).OfType<BlendTree>().FirstOrDefault();
+            if (direction == null)
+            {
+                direction = new BlendTree { name = "Crouch Upper Direction" };
+                AssetDatabase.AddObjectToAsset(direction, controller);
+            }
+            var column = ((BlendTree)locomotion.motion).children.Where(c => c.position.x == 0f)
                 .OrderBy(c => c.position.y).Select(c => { c.threshold = c.position.y; return c; }).ToArray();
+            direction.blendType = BlendTreeType.Simple1D;
+            direction.blendParameter = "CrouchStride";
+            direction.useAutomaticThresholds = false;
+            direction.children = column.Where(c => c.threshold != 0f).ToArray();
+            EditorUtility.SetDirty(direction);
+            tree.blendType = BlendTreeType.Simple1D;
+            tree.blendParameter = "CrouchAmount";
+            tree.useAutomaticThresholds = false;
+            tree.children = new[] { column.Single(c => c.threshold == 0f),
+                new ChildMotion { motion = direction, threshold = 1f, timeScale = 1f } };
             controller.SetStateEffectiveMotion(locomotion, tree, index);
             EditorUtility.SetDirty(tree);
         }

@@ -23,6 +23,9 @@ namespace BON
         private int _crouchLayer = -1;
         private int _crouchUpperLayer = -1;
         private static readonly int CrouchStride = Animator.StringToHash("CrouchStride");
+        private static readonly int CrouchAmount = Animator.StringToHash("CrouchAmount");
+        private const float CrouchStopGrace = 0.05f;
+        private float _crouchStopRemaining;
         private static readonly int CrouchHorizontal = Animator.StringToHash("CrouchHorizontal");
         private static readonly int CrouchVertical = Animator.StringToHash("CrouchVertical");
         private static readonly int CrouchPlaybackSpeed = Animator.StringToHash("CrouchPlaybackSpeed");
@@ -317,6 +320,9 @@ namespace BON
             animator.SetFloat(horizontal, 0f);
             animator.SetFloat(CrouchVertical, 0f);
             animator.SetFloat(CrouchHorizontal, 0f);
+            animator.SetFloat(CrouchAmount, 0f);
+            _crouchStopRemaining = 0f;
+            _crouchGait = CrouchGaitRules.None;
             if (_crouchUpperLayer >= 0) animator.SetFloat(CrouchStride, 0f);
         }
 
@@ -456,11 +462,18 @@ namespace BON
                 _crouchGait = CrouchGaitRules.Choose(heading, _crouchGait, _crouchGaitHysteresis);
                 twistTarget = CrouchGaitRules.Twist(heading, _crouchGait);
             }
-            else if (amount <= 0.01f) _crouchGait = CrouchGaitRules.None;
+            // Opposing keys can cancel for a frame. Hold only the visual stride,
+            // never the physics input, until the player has actually stopped.
+            if (amount > 0.01f && crouching) _crouchStopRemaining = CrouchStopGrace;
+            else _crouchStopRemaining = Mathf.Max(0f, _crouchStopRemaining - delta);
+            bool holdStride = crouching && amount <= 0.01f && _crouchStopRemaining > 0f;
+            if (!holdStride) animator.SetFloat(CrouchAmount, amount, _locomotionDampTime, delta);
+            float stride = animator.GetFloat(CrouchAmount);
+            if (amount <= 0.01f && stride <= 0.01f) _crouchGait = CrouchGaitRules.None;
             int gait = _crouchGait == CrouchGaitRules.None ? CrouchGaitRules.Forward : _crouchGait;
             float gaitRadians = CrouchGaitRules.GaitAngle(gait) * Mathf.Deg2Rad;
-            animator.SetFloat(CrouchHorizontal, Mathf.Sin(gaitRadians) * amount, _locomotionDampTime, delta);
-            animator.SetFloat(CrouchVertical, Mathf.Cos(gaitRadians) * amount, _locomotionDampTime, delta);
+            animator.SetFloat(CrouchHorizontal, Mathf.Sin(gaitRadians) * stride);
+            animator.SetFloat(CrouchVertical, Mathf.Cos(gaitRadians) * stride);
             float authored = gait % 2 == 0 ? _crouchWalkAnimSpeed : _crouchStrafeAnimSpeed;
             animator.SetFloat(CrouchPlaybackSpeed, CrouchGaitRules.PlaybackSpeed(moveSpeed, amount, authored));
             _crouchTwist = Mathf.Lerp(_crouchTwist, twistTarget, 1f - Mathf.Exp(-Mathf.Max(0f, delta) / _crouchTwistBlendTime));
@@ -469,7 +482,12 @@ namespace BON
             animator.SetLayerWeight(_crouchLayer, weight);
             if (_crouchUpperLayer >= 0)
             {
-                animator.SetFloat(CrouchStride, CrouchGaitRules.UpperStride(localMovement.z, amount), _locomotionDampTime, delta);
+                // Blend forward/backward directly; only speed can select idle.
+                if (amount > 0.01f)
+                {
+                    float direction = Mathf.Sign(CrouchGaitRules.UpperStride(localMovement.z, amount));
+                    animator.SetFloat(CrouchStride, direction, _locomotionDampTime, delta);
+                }
                 animator.SetLayerWeight(_crouchUpperLayer, weight);
             }
         }
