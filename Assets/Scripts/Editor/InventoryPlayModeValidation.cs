@@ -552,14 +552,29 @@ namespace BON.Editor
                 menu.SwitchTab(1); menu.SwitchCategory(InventoryCategory.Melee);
                 menu.SetLoadoutMode(false);
                 EventSystem.current.SetSelectedGameObject(scroll.gameObject);
+                var movement = inventory.GetComponent<InputManager>();
+                cameraRotation = worldCamera.cameraTransform.rotation;
                 foreach (var key in new[] { Key.W, Key.A, Key.S, Key.D })
                 {
                     InputSystem.QueueStateEvent(keyboard, new KeyboardState(key));
                     yield return null; yield return null;
+                    check(movement.moveAmount > .99f, key + " moves the player in the interface");
                     check(navigate.ReadValue<Vector2>() == Vector2.zero && EventSystem.current.currentSelectedGameObject == scroll.gameObject,
                         key + " does not navigate the interface");
                     InputSystem.QueueStateEvent(keyboard, new KeyboardState()); yield return null;
                 }
+                InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = Vector2.up, rightStick = Vector2.right });
+                yield return null; yield return null;
+                check(movement.vertical > .99f && movement.horizontal == 0, "left stick drives player movement");
+                check(navigate.ReadValue<Vector2>() == Vector2.zero && EventSystem.current.currentSelectedGameObject == scroll.gameObject,
+                    "neither stick navigates the interface");
+                check(Quaternion.Angle(cameraRotation, worldCamera.cameraTransform.rotation) < .01f, "movement and preview leave camera rotation locked");
+                InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.DpadDown));
+                yield return null; yield return null;
+                check(movement.moveAmount == 0 && EventSystem.current.currentSelectedGameObject.GetComponent<InventoryGridCell>() != null,
+                    "D-pad focuses an item without moving the player");
+                InputSystem.QueueStateEvent(pad, new GamepadState()); yield return null;
+                EventSystem.current.SetSelectedGameObject(scroll.gameObject);
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.DownArrow));
                 yield return null; yield return null;
                 check(EventSystem.current.currentSelectedGameObject.GetComponent<InventoryGridCell>() != null, "Down arrow still focuses an inventory item");

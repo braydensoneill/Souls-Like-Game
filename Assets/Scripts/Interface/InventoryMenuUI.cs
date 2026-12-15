@@ -58,7 +58,7 @@ namespace BON
         private float refreshHeaderAt;
         private CursorLockMode previousLock;
         private InputAction navigationAction;
-        private readonly List<(int index, InputBinding original)> suppressedKeys = new List<(int, InputBinding)>(4);
+        private readonly List<(int index, InputBinding original)> suppressedBindings = new List<(int, InputBinding)>(12);
         private bool previousCursor;
         public int CurrentTab => mainTab;
         public bool DetailsVisible => detailStats.gameObject.activeSelf;
@@ -406,7 +406,7 @@ namespace BON
 
         private void OnEnable()
         {
-            // Unity's default Navigate composite binds both arrows and WASD. Only change UI input.
+            // Reserve WASD and both sticks for movement and preview, leaving arrows and D-pad for UI.
             var events = EventSystem.current;
             if (events == null || !events.TryGetComponent<InputSystemUIInputModule>(out var module) || module.move == null) return;
             navigationAction = module.move.action;
@@ -414,22 +414,23 @@ namespace BON
             for (int i = 0; i < navigationAction.bindings.Count; i++)
             {
                 var binding = navigationAction.bindings[i];
-                switch (binding.effectivePath?.ToLowerInvariant())
-                {
-                    case "<keyboard>/w": case "<keyboard>/a": case "<keyboard>/s": case "<keyboard>/d":
-                        suppressedKeys.Add((i, binding));
-                        binding.overridePath = string.Empty;
-                        navigationAction.ApplyBindingOverride(i, binding);
-                        break;
-                }
+                string path = binding.effectivePath?.ToLowerInvariant();
+                if (string.IsNullOrEmpty(path)) continue;
+                // Navigate can bind a whole stick or individual directions on a composite.
+                if (path is not ("<keyboard>/w" or "<keyboard>/a" or "<keyboard>/s" or "<keyboard>/d" or
+                    "<gamepad>/leftstick" or "<gamepad>/rightstick") &&
+                    !path.StartsWith("<gamepad>/leftstick/") && !path.StartsWith("<gamepad>/rightstick/")) continue;
+                suppressedBindings.Add((i, binding));
+                binding.overridePath = string.Empty;
+                navigationAction.ApplyBindingOverride(i, binding);
             }
         }
 
         private void OnDisable()
         {
-            foreach (var key in suppressedKeys)
-                navigationAction.ApplyBindingOverride(key.index, key.original);
-            suppressedKeys.Clear();
+            foreach (var binding in suppressedBindings)
+                navigationAction.ApplyBindingOverride(binding.index, binding.original);
+            suppressedBindings.Clear();
             navigationAction = null;
         }
 

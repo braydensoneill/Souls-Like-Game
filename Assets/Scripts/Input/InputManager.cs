@@ -166,14 +166,14 @@ namespace BON
         public void TickInput(float _delta)
         {
             HandleLeftPanelInput();
+            HandlePlayerMoveInput(_delta);
             if (uiManager.leftPanel.activeSelf)
             {
-                horizontal = vertical = moveAmount = mouseX = mouseY = 0;
+                mouseX = mouseY = 0;
                 input_A = input_Jump = flag_Sprint = false;
                 HandleWeaponInput(_delta);
                 return;
             }
-            HandlePlayerMoveInput(_delta);
             HandleCameraMoveInput(_delta);
             HandleCameraZoomInput(_delta);
             HandleQuickSlotInput();
