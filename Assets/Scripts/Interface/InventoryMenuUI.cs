@@ -9,7 +9,7 @@ using UIColours = BON.ColourCodes.Interface;
 
 namespace BON
 {
-    public class InventoryMenuUI : MonoBehaviour
+    public class InventoryMenuUI : MonoBehaviour, IScrollHandler
     {
         private static Color Muted => UIColours.Muted;
         private static Color Paper => UIColours.Text;
@@ -24,7 +24,7 @@ namespace BON
         private PlayerStats stats;
         private RectTransform layout, listPage, systemPage, detailStats, attributesPanel;
         private TextMeshProUGUI playerSummary;
-        private RectTransform header, body, footer;
+        private RectTransform header, body, footer, categoryStrip;
         private const float ListLeft = 64, ScrollCenter = 744;
         internal const float CornerRadius = 6;
         private InventoryRowScroll scroll;
@@ -47,13 +47,19 @@ namespace BON
         private Image healthFill, manaFill;
         private readonly List<Button> mainTabs = new List<Button>();
         private readonly List<Button> categoryTabs = new List<Button>();
+        private TextMeshProUGUI previousCategoryHint, nextCategoryHint;
+        private bool gamepadHints;
         private readonly List<Graphic> categoryGraphics = new List<Graphic>();
         private float lastLayoutHeight = -1;
+        private const float HeaderHeight = 88, FooterHeight = 112, CategoryHeight = 72;
+        private CanvasScaler scaler;
+        private Vector2Int lastScreenSize;
         private readonly List<Button> rows = new List<Button>();
         private List<InventoryStack> entries = new List<InventoryStack>();
         private InventoryCategory category;
         private int mainTab = 1, selected = -1;
         private bool refreshPending;
+        private Item restoreAfterEquip;
         private float refreshHeaderAt;
         private CursorLockMode previousLock;
         private InputAction navigationAction;
@@ -61,6 +67,18 @@ namespace BON
         private bool previousCursor;
         public int CurrentTab => mainTab;
         public bool DetailsVisible => detailStats.gameObject.activeSelf;
+
+        private void UpdateMenuScale()
+        {
+            var size = new Vector2Int(Screen.width, Screen.height);
+            if (size == lastScreenSize) return;
+            lastScreenSize = size;
+            // Preserve small-screen type sizes, spend extra room on rows and margins,
+            // then scale proportionally above QHD rather than shrinking 4K text.
+            float available = Mathf.Min(size.x / 1600f, size.y / 900f);
+            float density = Mathf.Lerp(1f, 1.2f, Mathf.InverseLerp(1f, 1.6f, available));
+            scaler.referenceResolution = new Vector2(1600, 900) * density;
+        }
 
         public static InventoryMenuUI Create(UIManager owner)
         {
@@ -70,9 +88,10 @@ namespace BON
             canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 20;
             var scaler = go.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1600, 900);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             var menu = go.AddComponent<InventoryMenuUI>();
+            menu.scaler = scaler;
+            menu.UpdateMenuScale();
             menu.manager = owner; menu.inventory = owner.playerInventory;
             menu.stats = owner.playerInventory.GetComponent<PlayerStats>();
             menu.Build();
@@ -82,7 +101,7 @@ namespace BON
 
         private void Build()
         {
-            var backdrop = Box(transform, "Input blocker", 0, 0, 0, 0, Color.clear);
+            var backdrop = Box(transform, "Input blocker", 0, 0, 0, 0, UIColours.BackgroundOverlay(.32f));
             backdrop.anchorMin = Vector2.zero; backdrop.anchorMax = Vector2.one;
             backdrop.offsetMin = backdrop.offsetMax = Vector2.zero;
             backdrop.GetComponent<Image>().raycastTarget = true;
@@ -91,43 +110,50 @@ namespace BON
             layout.pivot = new Vector2(.5f, .5f); layout.sizeDelta = new Vector2(1600, 0);
             layout.anchoredPosition = Vector2.zero;
 
-            header = Rect(layout, "Header", 0, 0, 0, 114);
+            header = Rect(layout, "Header", 0, 0, 0, HeaderHeight);
             header.anchorMin = new Vector2(0, 1); header.anchorMax = Vector2.one;
             body = Rect(layout, "Body", 0, 0, 0, 0);
             body.anchorMin = Vector2.zero; body.anchorMax = Vector2.one;
-            body.offsetMin = new Vector2(0, 132); body.offsetMax = new Vector2(0, -114);
-            footer = Rect(layout, "Footer", 0, 0, 0, 132);
+            body.offsetMin = new Vector2(0, FooterHeight); body.offsetMax = new Vector2(0, -HeaderHeight);
+            footer = Rect(layout, "Footer", 0, 0, 0, FooterHeight);
             footer.anchorMin = Vector2.zero; footer.anchorMax = new Vector2(1, 0);
             footer.pivot = Vector2.zero;
 
+            const float pagePitch = 200, pageGap = 8;
+            float pageStart = (layout.sizeDelta.x - Pages.Length * pagePitch) * .5f;
             for (int i = 0; i < Pages.Length; i++)
             {
                 int tab = i;
-                mainTabs.Add(Button(header, Pages[i], 269 + i * 270, 28, 252, 56, () => SwitchTab(tab)));
+                mainTabs.Add(Button(header, Pages[i], pageStart + i * pagePitch + pageGap / 2, 16, pagePitch - pageGap, 56, () => SwitchTab(tab)));
                 mainTabs[i].navigation = new Navigation { mode = Navigation.Mode.None };
                 StyleTab(mainTabs[i]);
             }
-            Arrow(header, "Previous page", 219, 28, "‹", () => SwitchTab(mainTab - 1));
-            Arrow(header, "Next page", 1341, 28, "›", () => SwitchTab(mainTab + 1));
+            Arrow(header, "Previous page", pageStart - 52, 16, "‹", () => SwitchTab(mainTab - 1), 48);
+            Arrow(header, "Next page", layout.sizeDelta.x - pageStart + 4, 16, "›", () => SwitchTab(mainTab + 1), 48);
             // Anchor to the full canvas, not the centered 1600-unit content layout.
-            var headerRule = Box(transform, "Header rule", 0, header.sizeDelta.y - 1, 0, 1, UIColours.Border);
+            const float ruleThickness = 1.5f; // Remain visible at sub-1x canvas scales.
+            var headerRule = Box(transform, "Header rule", 0, HeaderHeight - ruleThickness, 0, ruleThickness, UIColours.Border);
             headerRule.anchorMax = Vector2.one;
-            listPage = Rect(body, "Inventory page", ListLeft, 10, 752, 612);
-            Arrow(listPage, "Previous category", 0, 0, "‹", () => CycleCategory(-1));
-            Arrow(listPage, "Next category", 688, 0, "›", () => CycleCategory(1));
+            listPage = Rect(body, "Inventory page", ListLeft, (CategoryHeight - 56) / 2, 752, 612);
+            const float inset = 24, arrowWidth = 56, gap = 8;
+            previousCategoryHint = CategoryArrow(true, inset - ListLeft, "Q");
+            nextCategoryHint = CategoryArrow(false, ScrollCenter - inset - arrowWidth, "E");
             var edge = Box(listPage, "Scroll border", ScrollCenter - .5f, 0, 1, 0, UIColours.Border);
             edge.anchorMin = Vector2.zero; edge.anchorMax = Vector2.up;
-            edge.offsetMin = new Vector2(ScrollCenter - .5f, -20); edge.offsetMax = new Vector2(ScrollCenter + .5f, 10);
+            edge.offsetMin = new Vector2(ScrollCenter - .5f, -20); edge.offsetMax = new Vector2(ScrollCenter + .5f, -listPage.anchoredPosition.y);
             string[] categories = { "Melee", "Range", "Magic", "Armour", "Consumables", "Materials" };
+            float pitch = (ListLeft + ScrollCenter - 2 * (inset + arrowWidth + gap)) / categories.Length;
+            float tabWidth = pitch - gap;
             for (int i = 0; i < categories.Length; i++)
             {
                 int tab = i;
-                var button = Button(listPage, categories[i], 42 + i * 108, 0, 104, 56, () => SwitchCategory((InventoryCategory)tab));
+                float x = inset + arrowWidth + gap * 1.5f - ListLeft + i * pitch;
+                var button = Button(listPage, categories[i], x, 0, tabWidth, 56, () => SwitchCategory((InventoryCategory)tab));
                 button.navigation = new Navigation { mode = Navigation.Mode.None };
                 StyleTab(button);
                 button.GetComponentInChildren<TextMeshProUGUI>().gameObject.SetActive(false);
-                categoryGraphics.Add(Symbol(button.transform, "Category icon", CategorySymbols[i], 31, 3, 42));
-                Box(button.transform, "Active category", 34, 51, 36, 2, Color.clear);
+                categoryGraphics.Add(Symbol(button.transform, "Category icon", CategorySymbols[i], (tabWidth - 38) / 2, 8, 38));
+                Box(button.transform, "Active category", (tabWidth - 40) / 2, 52, 40, 2, Color.clear);
                 categoryTabs.Add(button);
             }
             var viewport = Box(listPage, "List viewport", -ListLeft, 64, ListWidth, 544, Color.clear);
@@ -163,8 +189,9 @@ namespace BON
             playerSummary = Text(description, "Player summary", 24, 64, 622, 32, 20, TextAlignmentOptions.Left);
             detailStats = Rect(description, "Item stats", 24, 64, 622, 32);
             detailStats.gameObject.SetActive(false);
-            var footerRule = Box(transform, "Footer rule", 0, -footer.sizeDelta.y, 0, 1, UIColours.Border);
+            var footerRule = Box(transform, "Footer rule", 0, 0, 0, ruleThickness, UIColours.Border);
             footerRule.anchorMin = Vector2.zero; footerRule.anchorMax = Vector2.right;
+            footerRule.anchoredPosition = new Vector2(0, FooterHeight);
 
             var portrait = Rect(body, "Equipped character", 872, 0, 664, 748);
             portrait.gameObject.AddComponent<RawImage>();
@@ -200,76 +227,49 @@ namespace BON
             systemPage.anchorMin = systemPage.anchorMax = systemPage.pivot = new Vector2(.5f, .5f);
             Text(systemPage, "Placeholder", 0, 0, 600, 60, 22, TextAlignmentOptions.Center).text = "System settings unavailable";
             systemPage.gameObject.SetActive(false);
-            gameObject.AddComponent<UIFrostedGlass>().Initialize(Camera.main, header, body, footer, ListLeft + ScrollCenter);
-            // The glass spans the screen edge to the scrollbar, including the widescreen gutter.
-            var categoryRule = Box(body.Find("Frosted glass"), "Category rule", 0, 60 - listPage.anchoredPosition.y, 0, 1, UIColours.Border);
+            var glass = gameObject.AddComponent<UIFrostedGlass>();
+            glass.Initialize(Camera.main, header, body, footer, ListLeft + ScrollCenter, CategoryHeight);
+            categoryStrip = glass.CategoryStrip;
+            var categoryRule = Box(categoryStrip, "Category rule", 0, CategoryHeight - 1, 0, 1, UIColours.Border);
             categoryRule.anchorMax = Vector2.one;
+            headerRule.SetAsLastSibling();
+            footerRule.SetAsLastSibling();
             ApplyResponsiveLayout();
-        }
-
-        private void HandPair(Transform parent, WeaponItem weapon, float x, int index = -1)
-        {
-            if (weapon.isUnarmed || weapon.isAmmunition) return;
-            var pair = Rect(parent, "Hands", x, 0, ListLeft, 40);
-            pair.anchorMin = pair.anchorMax = pair.pivot = new Vector2(0, .5f);
-            for (int side = 0; side < 2; side++)
-            {
-                bool left = side == 0;
-                var hit = Box(pair, left ? "Left" : "Right", side * 32, 0, 32, 40, Color.clear);
-                var icon = Symbol(hit, "Palm", InventorySymbol.Kind.EmptyHand, 4, 8, 24);
-                if (left) icon.rectTransform.localScale = new Vector3(-1, 1, 1);
-                icon.rectTransform.pivot = new Vector2(.5f, .5f);
-                icon.rectTransform.anchoredPosition = new Vector2(16, -20);
-                if (index < 0 || weapon.isTwoHand) continue;
-                var image = hit.GetComponent<Image>();
-                image.raycastTarget = true;
-                var button = hit.gameObject.AddComponent<Button>();
-                button.targetGraphic = image;
-                button.navigation = new Navigation { mode = Navigation.Mode.None };
-                button.onClick.AddListener(() => ChooseHand(index, left));
-            }
-            PaintHands(pair, weapon);
-        }
-
-        private void PaintHands(Transform pair, WeaponItem weapon)
-        {
-            bool left = inventory.UsesLeftHand(weapon);
-            for (int side = 0; side < 2; side++)
-            {
-                var icon = pair.GetChild(side).GetComponentInChildren<InventorySymbol>(true);
-                bool filled = weapon.isTwoHand || left == (side == 0);
-                icon.symbol = filled ? InventorySymbol.Kind.FilledHand : InventorySymbol.Kind.EmptyHand;
-                icon.color = filled ? Paper : Muted;
-                icon.SetVerticesDirty();
-            }
-        }
-
-        private void ChooseHand(int index, bool left)
-        {
-            if (index < 0 || index >= entries.Count || entries[index].item is not WeaponItem weapon ||
-                weapon.isTwoHand || weapon.isAmmunition || weapon.isUnarmed) return;
-            bool move = IsEquipped(weapon) && inventory.UsesLeftHand(weapon) != left;
-            inventory.ChooseHand(weapon, left);
-            PaintHands(rows[index].transform.Find("Hands"), weapon);
-            SelectItem(index, true);
-            if (move) manager.RefreshEquipmentUI();
         }
 
         private RectTransform BottomPanel(string name, float x, float width)
         {
-            var panel = Rect(footer, name, 0, 0, width, 112);
+            var panel = Rect(footer, name, 0, 0, width, FooterHeight);
             panel.anchorMin = panel.anchorMax = panel.pivot = Vector2.zero;
-            panel.anchoredPosition = new Vector2(x, 20);
+            panel.anchoredPosition = new Vector2(x, 0);
             return panel;
         }
 
-        private static void Arrow(Transform parent, string name, float x, float y, string glyph, UnityEngine.Events.UnityAction click)
+        private TextMeshProUGUI CategoryArrow(bool previous, float x, string key)
         {
-            var arrow = Button(parent, name, x, y, 40, 56, click);
+            // One hit area for both the keycap and chevron: [Q] ‹   ...   › [E].
+            var arrow = Arrow(listPage, previous ? "Previous category" : "Next category", x, 0,
+                previous ? "‹" : "›", () => CycleCategory(previous ? -1 : 1), 56);
+            var glyph = arrow.GetComponentInChildren<TextMeshProUGUI>().rectTransform;
+            glyph.anchoredPosition = new Vector2(previous ? 30 : 0, 0);
+            glyph.sizeDelta = new Vector2(26, 56);
+            var cap = Box(arrow.transform, "Shortcut", previous ? 2 : 28, 15, 26, 26, UIColours.Panel);
+            cap.gameObject.AddComponent<UIRoundedCorners>().Radius = 5;
+            var rim = Box(cap, "Outline", 0, 0, 26, 26, UIColours.Accent).gameObject.AddComponent<UIRoundedCorners>();
+            rim.Radius = 5; rim.Border = 1;
+            var label = Text(cap, "Key", 0, 0, 26, 26, 16, TextAlignmentOptions.Center);
+            label.text = key;
+            return label;
+        }
+
+        private static Button Arrow(Transform parent, string name, float x, float y, string glyph, UnityEngine.Events.UnityAction click, float width = 40)
+        {
+            var arrow = Button(parent, name, x, y, width, 56, click);
             arrow.navigation = new Navigation { mode = Navigation.Mode.None };
             StyleTab(arrow);
             var label = arrow.GetComponentInChildren<TextMeshProUGUI>();
             label.text = glyph; label.enableAutoSizing = false; label.fontSize = 34; label.color = UIColours.Accent;
+            return arrow;
         }
 
         private static void StyleTab(Button button)
@@ -293,7 +293,8 @@ namespace BON
         {
             float height = Mathf.Max(900, layout.rect.height);
             lastLayoutHeight = height;
-            float listHeight = height - 340;
+            float bodyHeight = height - HeaderHeight - FooterHeight;
+            float listHeight = bodyHeight - CategoryHeight - 20;
             scroll.visibleRows = Mathf.Max(1, Mathf.FloorToInt(listHeight / 68));
             scroll.rowHeight = listHeight / scroll.visibleRows;
             listPage.sizeDelta = new Vector2(752, 64 + listHeight);
@@ -306,8 +307,9 @@ namespace BON
             track.Find("Sliding area").GetComponent<RectTransform>().sizeDelta = new Vector2(4, listHeight);
             LayoutRows(scroll.content);
             scroll.SetRow(scroll.FirstRow);
+            if (selected >= 0 && selected < scroll.itemCount) scroll.Reveal(selected);
             var portrait = preview.GetComponent<RectTransform>();
-            portrait.sizeDelta = new Vector2(664, height - 266);
+            portrait.sizeDelta = new Vector2(664, bodyHeight - 20);
             preview.SetViewportAspect(portrait.sizeDelta.x / portrait.sizeDelta.y);
             loadout.GetComponent<RectTransform>().sizeDelta = portrait.sizeDelta;
         }
@@ -324,13 +326,14 @@ namespace BON
                 var label = child.Find("Label").GetComponent<RectTransform>();
                 label.sizeDelta = new Vector2(440, scroll.rowHeight);
                 child.Find("Thumbnail").GetComponent<RectTransform>().anchoredPosition = new Vector2(8, -(scroll.rowHeight - 60) / 2);
-                var extra = child.Find("Quantity") ?? child.Find("Slot");
+                var extra = child.Find("Quantity");
                 if (extra != null) extra.GetComponent<RectTransform>().sizeDelta = new Vector2(164, scroll.rowHeight);
             }
         }
 
         private void LateUpdate()
         {
+            UpdateMenuScale();
             if (!Mathf.Approximately(lastLayoutHeight, Mathf.Max(900, layout.rect.height))) ApplyResponsiveLayout();
             // Slide the switch knob towards the active mode.
             var knob = toggleKnob.anchoredPosition;
@@ -374,11 +377,11 @@ namespace BON
                 else if (rows.Count > 0) FocusFirstItem();
                 else Focus(scroll.gameObject);
             }
-            else if (cell != null && entries[cell.index].item is WeaponItem weapon)
+            else if (cell != null && cell.menu == this && cell.index < entries.Count && entries[cell.index].item is WeaponItem)
             {
-                if (pad != null && pad.buttonWest.wasPressedThisFrame) ChooseHand(cell.index, !inventory.UsesLeftHand(weapon));
-                else if (keyboard != null && keyboard.leftArrowKey.wasPressedThisFrame) ChooseHand(cell.index, true);
-                else if (keyboard != null && keyboard.rightArrowKey.wasPressedThisFrame) ChooseHand(cell.index, false);
+                bool left = (pad != null && pad.leftTrigger.wasPressedThisFrame) || (keyboard != null && keyboard.leftArrowKey.wasPressedThisFrame);
+                bool right = (pad != null && pad.rightTrigger.wasPressedThisFrame) || (keyboard != null && keyboard.rightArrowKey.wasPressedThisFrame);
+                if (left != right) ActivateItem(cell.index, left);
             }
         }
 
@@ -416,6 +419,7 @@ namespace BON
 
         private void OnEnable()
         {
+            UpdateMenuScale();
             // Reserve WASD and both sticks for movement and preview, leaving arrows and D-pad for UI.
             var events = EventSystem.current;
             if (events == null || !events.TryGetComponent<InputSystemUIInputModule>(out var module) || module.move == null) return;
@@ -465,10 +469,11 @@ namespace BON
             {
                 bool active = i == mainTab;
                 var text = mainTabs[i].GetComponentInChildren<TextMeshProUGUI>();
-                text.enableAutoSizing = false; text.fontSize = active ? 34 : 23;
+                text.enableAutoSizing = false; text.fontSize = active ? 30 : 22;
                 text.color = active ? UIColours.Accent : Muted;
             }
             listPage.gameObject.SetActive(mainTab == 1);
+            categoryStrip.gameObject.SetActive(mainTab == 1);
             body.Find("Frosted glass").gameObject.SetActive(mainTab == 1);
             systemPage.gameObject.SetActive(mainTab == 3);
             SetLoadoutMode(showLoadout);
@@ -482,12 +487,26 @@ namespace BON
             preview.gameObject.SetActive(mainTab == 1 && !showLoadout);
             loadout.gameObject.SetActive(mainTab == 1 && showLoadout);
             loadoutToggle.gameObject.SetActive(mainTab == 1);
-            toggleTrack.color = showLoadout ? UIColours.InventoryGlass : UIColours.HeaderFooterGlass;
+            toggleTrack.color = showLoadout ? UIColours.InventoryListGlass : UIColours.HeaderFooterGlass;
             toggle2D.color = showLoadout ? UIColours.ToggleIconActive : Paper;
             toggle3D.color = showLoadout ? Paper : UIColours.ToggleIconActive;
             loadout.Refresh();
             ClearHighlight();
             if (showLoadout && mainTab == 1) loadout.FocusMainHand();
+        }
+
+        // The list and portrait have their own closer IScrollHandlers. Only the
+        // navigation bands (including the gaps between buttons) cycle tabs.
+        public void OnScroll(PointerEventData data)
+        {
+            if (Mathf.Abs(data.scrollDelta.y) <= .01f) return;
+            int step = data.scrollDelta.y < 0 ? 1 : -1;
+            if (RectTransformUtility.RectangleContainsScreenPoint(header, data.position, data.enterEventCamera))
+                SwitchTab(mainTab + step);
+            else if (mainTab == 1 && RectTransformUtility.RectangleContainsScreenPoint(categoryStrip, data.position, data.enterEventCamera))
+                CycleCategory(step);
+            else return;
+            data.Use();
         }
 
         private void CycleCategory(int step)
@@ -515,10 +534,18 @@ namespace BON
             for (int i = 0; i < entries.Count; i++)
             {
                 int index = i;
-                CreateRow(scroll.content, entries[i].item, i, entries[i].quantity, null, () => ActivateItem(index));
+                var item = entries[i].item;
+                CreateRow(scroll.content, item, i, entries[i].quantity, () => ActivateItem(index));
             }
             LayoutRows(scroll.content); WireRows(); scroll.SetRow(scroll.FirstRow);
-            if (mainTab == 1) Focus(scroll.gameObject);
+            int restore = restoreAfterEquip != null ? entries.FindIndex(entry => entry.item == restoreAfterEquip) : -1;
+            restoreAfterEquip = null;
+            if (mainTab == 1)
+            {
+                Focus(restore >= 0 ? rows[restore].gameObject : scroll.gameObject);
+                // Keep the row ready for the next trigger, but show the equipped character.
+                if (restore >= 0) preview.ShowItem(null);
+            }
         }
 
         private void ClearRows(Transform parent)
@@ -549,10 +576,18 @@ namespace BON
             return CategorySymbols[(int)item.inventoryCategory];
         }
 
-        private void CreateRow(Transform parent, Item item, int index, int quantity, string slot, UnityEngine.Events.UnityAction click)
+        private static void HandCircle(RectTransform parent, string name, float x, bool filled)
         {
-            var button = Button(parent, "Item " + index, ListLeft, index * scroll.rowHeight, 728, scroll.rowHeight, click);
-            if (item is WeaponItem weapon) HandPair(button.transform, weapon, -ListLeft, index);
+            var circle = Box(parent, name, x, 0, 14, 14, UIColours.Accent).gameObject.AddComponent<UIRoundedCorners>();
+            circle.Radius = 7;
+            circle.Border = filled ? 0f : 2f;
+        }
+
+        private void CreateRow(Transform parent, Item item, int index, int quantity, UnityEngine.Events.UnityAction click)
+        {
+            var button = CreateButton<InventoryGridCell>(parent, "Item " + index, ListLeft, index * scroll.rowHeight, 728, scroll.rowHeight, click);
+            button.menu = this;
+            button.index = index;
             button.transition = Selectable.Transition.None; // Row styles own the exact shared fill colour.
             var label = button.GetComponentInChildren<TextMeshProUGUI>();
             label.text = item != null ? item.itemName : "Empty";
@@ -579,14 +614,16 @@ namespace BON
             var outline = frame.gameObject.AddComponent<UIRoundedCorners>(); outline.Radius = CornerRadius; outline.Border = 1; outline.RightAlpha = .25f;
             highlight.gameObject.SetActive(equipped);
             button.GetComponent<Image>().color = Color.clear;
-            if (slot != null)
+            if (equipped && item is WeaponItem equippedGear)
             {
-                var slotLabel = Text(button.transform, "Slot", 548, 0, 164, 76, 16, TextAlignmentOptions.Right);
-                slotLabel.text = slot; slotLabel.color = Muted;
+                var slot = Rect(button.transform, "Slot", 0, 0, 36, 14);
+                slot.anchorMin = slot.anchorMax = slot.pivot = new Vector2(1, .5f);
+                slot.anchoredPosition = new Vector2(-64, 0);
+                HandCircle(slot, "Left", 0, equippedGear.isTwoHand || inventory.leftWeapon == equippedGear);
+                HandCircle(slot, "Right", 22, equippedGear.isTwoHand || inventory.rightWeapon == equippedGear);
             }
             else if (item != null && item.MaxStack > 1)
                 Text(button.transform, "Quantity", 550, 0, 162, 76, 20, TextAlignmentOptions.Right).text = "×" + quantity;
-            var focus = button.gameObject.AddComponent<InventoryGridCell>(); focus.menu = this; focus.index = index;
             rows.Add(button);
         }
         private void WireRows()
@@ -624,8 +661,12 @@ namespace BON
             Color ink = focused ? UIColours.RowFocusInk : Paper;
             row.Find("Label").GetComponent<TextMeshProUGUI>().color = ink;
             row.Find("Thumbnail/Icon").GetComponent<InventorySymbol>().color = ink;
-            var extra = row.Find("Quantity") ?? row.Find("Slot");
-            if (extra != null) extra.GetComponent<TextMeshProUGUI>().color = !focused && extra.name == "Slot" ? Muted : ink;
+            var quantity = row.Find("Quantity");
+            if (quantity != null) quantity.GetComponent<TextMeshProUGUI>().color = ink;
+            var slot = row.Find("Slot");
+            if (slot != null)
+                foreach (Transform circle in slot)
+                    circle.GetComponent<Image>().color = focused ? UIColours.RowFocusInk : UIColours.Accent;
         }
         public void SelectItem(int index, bool reveal)
         {
@@ -641,24 +682,25 @@ namespace BON
             SetFocusedRow(-1);
             ShowDetails(null);
         }
-        public void ActivateItem(int index)
+        public void ActivateItem(int index, bool? leftHand = null)
         {
             if (index < 0 || index >= entries.Count) return;
             SelectItem(index, true);
             Item item = entries[index].item;
-            if (IsEquipped(item))
-            {
-                if (item is WeaponItem equipped) inventory.UnequipWeapon(equipped);
-                else if (item is Spell) inventory.UnequipSpell();
-                manager.RefreshEquipmentUI();
-                return;
-            }
             if (item is WeaponItem weapon && !weapon.isUnarmed && !weapon.isAmmunition && inventory.Owns(weapon))
             {
-                inventory.EquipWeapon(weapon, inventory.UsesLeftHand(weapon));
+                bool left = !weapon.isTwoHand && (leftHand ?? PlayerInventory.DefaultsToLeftHand(weapon));
+                restoreAfterEquip = weapon;
+                if ((left ? inventory.leftWeapon : inventory.rightWeapon) == weapon)
+                    inventory.UnequipWeapon(weapon);
+                else inventory.EquipWeapon(weapon, left);
                 manager.RefreshEquipmentUI();
             }
-            else if (item is Spell spell) inventory.EquipSpell(spell);
+            else if (item is Spell spell && leftHand != true)
+            {
+                if (IsEquipped(spell)) inventory.UnequipSpell();
+                else inventory.EquipSpell(spell);
+            }
         }
         internal void ShowSlotDetails(Item item)
         {
@@ -684,7 +726,12 @@ namespace BON
             if (item is WeaponItem weapon)
             {
                 Stat(InventorySymbol.Kind.Sword, weapon.baseDamage.ToString(), 160);
-                HandPair(detailStats, weapon, 320);
+                if (!weapon.isTwoHand && !weapon.isAmmunition && !weapon.isUnarmed)
+                {
+                    var hint = Text(detailStats, "Equip controls", 264, 0, 358, 30, 17, TextAlignmentOptions.Right);
+                    hint.text = Gamepad.current != null
+                        ? "LT  Left     RT  Right     A  Default" : "Left click: Right     Right click: Left";
+                }
             }
             else if (item is Spell spell) Stat(InventorySymbol.Kind.Mana, spell.manaCost.ToString("0.#"), 160);
         }
@@ -704,14 +751,26 @@ namespace BON
             }
             if (Time.unscaledTime >= refreshHeaderAt) { RefreshHeader(); refreshHeaderAt = Time.unscaledTime + .2f; }
             var keyboard = Keyboard.current; var pad = Gamepad.current;
+            var mouse = Mouse.current;
+            bool usePad = pad != null && (keyboard == null || pad.buttonWest.wasPressedThisFrame || pad.buttonNorth.wasPressedThisFrame ||
+                pad.buttonSouth.wasPressedThisFrame || pad.dpad.IsPressed() || pad.leftShoulder.wasPressedThisFrame ||
+                pad.rightShoulder.wasPressedThisFrame || pad.leftTrigger.wasPressedThisFrame || pad.rightTrigger.wasPressedThisFrame || gamepadHints);
+            if ((keyboard != null && keyboard.anyKey.wasPressedThisFrame) ||
+                (mouse != null && (mouse.leftButton.wasPressedThisFrame || mouse.delta.ReadValue().sqrMagnitude > 1f))) usePad = false;
+            if (usePad != gamepadHints)
+            {
+                gamepadHints = usePad;
+                previousCategoryHint.text = usePad ? "X" : "Q";
+                nextCategoryHint.text = usePad ? "Y" : "E";
+            }
             if (pad != null && pad.leftShoulder.wasPressedThisFrame) SwitchTab(mainTab - 1);
             if (pad != null && pad.rightShoulder.wasPressedThisFrame) SwitchTab(mainTab + 1);
             if (pad != null && pad.rightStickButton.wasPressedThisFrame && mainTab == 1) SetLoadoutMode(!showLoadout);
             if (mainTab != 1) return;
             HandleInventoryFocus(pad, keyboard);
-            if ((keyboard != null && keyboard.qKey.wasPressedThisFrame) || (pad != null && pad.leftTrigger.wasPressedThisFrame))
+            if ((keyboard != null && keyboard.qKey.wasPressedThisFrame) || (pad != null && pad.buttonWest.wasPressedThisFrame))
                 CycleCategory(-1);
-            if ((keyboard != null && keyboard.eKey.wasPressedThisFrame) || (pad != null && pad.rightTrigger.wasPressedThisFrame))
+            if ((keyboard != null && keyboard.eKey.wasPressedThisFrame) || (pad != null && pad.buttonNorth.wasPressedThisFrame))
                 CycleCategory(1);
         }
         private void RefreshHeader()
@@ -755,10 +814,14 @@ namespace BON
             text.overflowMode = TextOverflowModes.Ellipsis; return text;
         }
         internal static Button Button(Transform parent, string label, float x, float y, float width, float height, UnityEngine.Events.UnityAction click)
+            => CreateButton<Button>(parent, label, x, y, width, height, click);
+
+        private static T CreateButton<T>(Transform parent, string label, float x, float y, float width, float height, UnityEngine.Events.UnityAction click) where T : Button
         {
             var rect = Box(parent, label, x, y, width, height, Color.clear);
             var image = rect.GetComponent<Image>(); image.raycastTarget = true;
-            var button = rect.gameObject.AddComponent<Button>(); button.targetGraphic = image;
+            var button = rect.gameObject.AddComponent<T>();
+            button.targetGraphic = image;
             var text = Text(rect, "Label", 6, 0, width - 12, height, 19, TextAlignmentOptions.Center); text.text = label;
             text.enableAutoSizing = true; text.fontSizeMin = 14; text.fontSizeMax = 19;
             button.onClick.AddListener(click); return button;

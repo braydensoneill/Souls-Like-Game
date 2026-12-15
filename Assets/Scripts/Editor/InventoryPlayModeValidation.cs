@@ -98,6 +98,8 @@ namespace BON.Editor
                 check(scroll.verticalScrollbar != null && scroll.verticalScrollbar.GetComponentsInChildren<Button>().Length == 0, "minimal scrollbar has no arrow buttons");
                 check(menu.GetComponentsInChildren<InventorySymbol>().All(symbol => symbol.GetComponent<CanvasRenderer>() != null), "stat symbols have render components");
                 check(scroll.visibleRows >= 8 && scroll.viewport.rect.height > 532, "list expands into the freed vertical space");
+                if (Screen.width >= 2560 && Screen.height >= 1440)
+                    check(scroll.visibleRows >= 11, "QHD and larger screens show at least eleven complete rows");
                 var layout = menu.transform.Find("Layout");
                 var header = layout.Find("Header");
                 var body = layout.Find("Body");
@@ -118,7 +120,7 @@ namespace BON.Editor
                 check(headerTint == footerTint && headerTint.r > headerTint.g && headerTint.g > headerTint.b &&
                     ColorUtility.ToHtmlStringRGB(ColourCodes.Interface.interface_background_tint_colour) == "211F1C", "matching warm charcoal glass");
                 check(ColorUtility.ToHtmlStringRGB(ColourCodes.Interface.Accent) == "C6A461", "aged brass accents");
-                check(Mathf.Approximately(headerTint.a, .66f) && Mathf.Approximately(bodyTint.a, .33f), "66% header/footer and 33% list opacity");
+                check(Mathf.Approximately(headerTint.a, .66f) && bodyTint == ColourCodes.Interface.InventoryListGlass && Mathf.Approximately(bodyTint.a, .45f), "header stays at 66% opacity and inventory list uses 45%");
                 check(headerTint.r == bodyTint.r && headerTint.g == bodyTint.g && headerTint.b == bodyTint.b &&
                     headerTint.g < ColourCodes.Interface.interface_background_tint_colour.g, "shared charcoal tint mixed into black");
                 check(body.Find("Frosted glass").GetComponent<RawImage>().texture == glass.BodyBlurredTexture,
@@ -135,9 +137,9 @@ namespace BON.Editor
                 check(footer.Find("Stats") == null && details != null, "description replaces Stats");
                 foreach (var band in new[] { header, body, footer })
                     check(band.Find("Frosted glass").GetComponent<RawImage>().color == Color.white, "no additional exposure or tint on " + band.name);
-                check(resources.anchorMin == Vector2.zero && resources.anchorMax == Vector2.zero && resources.anchoredPosition.y == 20,
-                    "attributes section is anchored to the bottom margin");
-                check(details.anchoredPosition == new Vector2(866, 20) && details.rect.height == resources.rect.height && details.rect.width == 670,
+                check(resources.anchorMin == Vector2.zero && resources.anchorMax == Vector2.zero && resources.anchoredPosition.y == 0,
+                    "attributes section is anchored to the compact footer");
+                check(details.anchoredPosition == new Vector2(866, 0) && details.rect.height == resources.rect.height && details.rect.width == 670,
                     "description occupies the entire former stats area");
                 check(details.Find("Player summary").GetComponent<TMPro.TextMeshProUGUI>().text.Contains("Mana level"), "player levels shown by default");
                 var resourceCorners = new Vector3[4]; resources.GetWorldCorners(resourceCorners);
@@ -187,7 +189,7 @@ namespace BON.Editor
                     var tab = body.Find("Inventory page/" + category);
                     var symbol = tab.Find("Category icon").GetComponent<InventorySymbol>();
                     check(symbol != null && symbol.symbol == expectedCategoryIcons[(int)category] && !tab.Find("Label").gameObject.activeSelf,
-                        category + " uses its own chunky vector icon instead of imported artwork");
+                        category + " shows its icon without a caption");
                     check(tab.Find("Category icon").GetComponent<Image>() == null, category + " has no sprite dependency");
                 }
                 foreach (var tab in new[] { header.Find("Skills"), body.Find("Inventory page/Materials") })
@@ -205,14 +207,46 @@ namespace BON.Editor
                 check(switchButton.targetGraphic.transform == toggle.Find("Track/Frame") && switchButton.colors.highlightedColor == ColourCodes.Interface.Accent,
                     "hover highlights only the switch rim in gold");
                 var listPage = body.Find("Inventory page");
+                var previousKey = listPage.Find("Previous category/Shortcut/Key").GetComponent<TMPro.TextMeshProUGUI>();
+                var nextKey = listPage.Find("Next category/Shortcut/Key").GetComponent<TMPro.TextMeshProUGUI>();
                 var categoryEnds = new Vector3[4];
-                ((RectTransform)body.Find("Frosted glass/Category rule")).GetWorldCorners(categoryEnds);
+                var strip = glass.CategoryStrip;
+                check(strip.GetComponent<RawImage>().texture == glass.BlurredTexture && strip.Find("Tint").GetComponent<Image>().color == headerTint,
+                    "category strip shares header glass and tint");
+                strip.GetWorldCorners(categoryEnds);
+                check(Mathf.Abs(categoryEnds[0].y - leftCorners[2].y) < 1 && Mathf.Abs(categoryEnds[0].y - listEdge[2].y) < 1,
+                    "strong category blur ends exactly where the lighter list begins");
+                ((RectTransform)strip.Find("Category rule")).GetWorldCorners(categoryEnds);
                 check(Mathf.Abs(categoryEnds[0].x) < 1 && Mathf.Abs(categoryEnds[2].x - (trackCorners[0].x + trackCorners[2].x) * .5f) < 1,
                     "category rule spans the left screen edge to the scrollbar");
                 listPage.Find("Previous category").GetComponent<Button>().onClick.Invoke();
                 check(listPage.Find("Materials/Category icon").GetComponent<InventorySymbol>().color == ColourCodes.Interface.Accent, "left arrow wraps to materials");
                 listPage.Find("Next category").GetComponent<Button>().onClick.Invoke();
                 check(scroll.itemCount > 7, "right arrow wraps to melee");
+                void WheelOver(Transform target, float delta)
+                {
+                    var rect = (RectTransform)target;
+                    var wheel = new PointerEventData(EventSystem.current) {
+                        position = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center)),
+                        scrollDelta = Vector2.up * delta
+                    };
+                    var hits = new List<RaycastResult>();
+                    EventSystem.current.RaycastAll(wheel, hits);
+                    check(hits.Count > 0, "wheel target is raycastable: " + target.name);
+                    ExecuteEvents.ExecuteHierarchy(hits[0].gameObject, wheel, ExecuteEvents.scrollHandler);
+                }
+                WheelOver(header.Find("Inventory"), -120);
+                check(menu.CurrentTab == 2 && !strip.gameObject.activeInHierarchy, "wheel down advances one page and hides category glass");
+                WheelOver(header.Find("Skills"), 120);
+                check(menu.CurrentTab == 1 && strip.gameObject.activeInHierarchy, "wheel up restores inventory");
+                WheelOver(listPage.Find("Melee"), 120);
+                check(menu.CurrentTab == 1 && listPage.Find("Materials/Category icon").GetComponent<InventorySymbol>().color == ColourCodes.Interface.Accent,
+                    "sub-tab wheel wraps backward without switching main page");
+                WheelOver(listPage.Find("Next category"), -120);
+                check(scroll.itemCount > 7 && scroll.FirstRow == 0, "wheel over category arrow wraps forward without scrolling items");
+                // Returning to Inventory re-enables the portrait and schedules its rebuild in LateUpdate.
+                yield return null;
+                yield return null;
                 var types = scroll.content.GetComponentsInChildren<InventoryGridCell>()
                     .Select(row => row.transform.Find("Thumbnail/Icon").GetComponent<InventorySymbol>().symbol).Distinct().ToList();
                 foreach (var kind in new[] { InventorySymbol.Kind.ShortSword, InventorySymbol.Kind.LongSword, InventorySymbol.Kind.GreatSword,
@@ -225,7 +259,7 @@ namespace BON.Editor
                 check(menu.LoadoutKnobTargetX == 64 && toggle.Find("Track/3D icon").GetComponent<InventorySymbol>().color == ColourCodes.Interface.ToggleIconActive,
                     "switch knob sits on the cube while the 3D portrait is shown");
                 check(header.Find("Next page") != null && header.Find("Previous page") != null &&
-                    Mathf.Abs(header.Find("Skills").GetComponent<RectTransform>().anchoredPosition.x - header.Find("Inventory").GetComponent<RectTransform>().anchoredPosition.x) == 270,
+                    Mathf.Abs(header.Find("Skills").GetComponent<RectTransform>().anchoredPosition.x - header.Find("Inventory").GetComponent<RectTransform>().anchoredPosition.x) == 200,
                     "fixed title row has neighbouring titles and mouse arrows");
                 var tabsByIndex = new[] { "Journal", "Inventory", "Skills", "System" }
                     .Select(name => header.Find(name).GetComponent<RectTransform>()).ToArray();
@@ -270,6 +304,9 @@ namespace BON.Editor
                 {
                     var rule = (RectTransform)menu.transform.Find(band.name + " rule");
                     var ends = new Vector3[4]; rule.GetWorldCorners(ends);
+                    var bounds = new Vector3[4]; ((RectTransform)band).GetWorldCorners(bounds);
+                    check(Mathf.Abs(band == header ? ends[0].y - bounds[0].y : ends[2].y - bounds[2].y) < 1 &&
+                        rule.GetComponent<Image>().color == ColourCodes.Interface.Border, band.name + " divider aligns with inner edge");
                     check(Mathf.Abs(ends[0].x) < 1 && Mathf.Abs(ends[2].x - Screen.width) < 1,
                         band.name + " rule reaches both screen edges");
                 }
@@ -326,23 +363,11 @@ namespace BON.Editor
                 check(Quaternion.Angle(cameraRotation, worldCamera.cameraTransform.rotation) < .01f, "preview input does not rotate the scene camera");
                 InputSystem.QueueDeltaStateEvent(pad.rightStick, Vector2.zero);
                 yield return null;
-                var targets = firstRow.transform.Find("Hands");
-                check(targets.GetComponentsInChildren<Button>().Length == 2 && body.Find("Inline equipment slots") == null,
-                    "one-hand rows expose both hand choices without a popup");
-                var hand = targets.Find("Right").GetComponent<Button>();
-                Canvas.ForceUpdateCanvases();
-                yield return null;
-                var targetCorners = new Vector3[4]; hand.GetComponent<RectTransform>().GetWorldCorners(targetCorners);
-                var pointer = new PointerEventData(EventSystem.current) { position = (targetCorners[0] + targetCorners[2]) * .5f };
-                var hits = new List<RaycastResult>(); EventSystem.current.RaycastAll(pointer, hits);
-                check(hits.Count > 0 && hits[0].gameObject == hand.gameObject, "hand gutter is clickable inside the list mask");
-                targets.Find("Left").GetComponent<Button>().onClick.Invoke();
-                check(targets.Find("Left/Palm").GetComponent<InventorySymbol>().symbol == InventorySymbol.Kind.FilledHand &&
-                    targets.Find("Right/Palm").GetComponent<InventorySymbol>().symbol == InventorySymbol.Kind.EmptyHand &&
-                    inventory.rightWeapon == oldMain && inventory.leftWeapon == oldOff, "choosing a hand does not equip a stored item");
-                hand.onClick.Invoke();
-                firstRow.GetComponent<Button>().onClick.Invoke();
-                check(inventory.rightWeapon == inventory.GetItems(InventoryCategory.Melee)[0].item, "one click equips to the selected hand");
+                check(firstRow.transform.Find("Hands") == null && firstRow.transform.Find("Slot") == null,
+                    "stored items have no hand controls or hand indicators");
+                var pointer = new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left };
+                ExecuteEvents.Execute(firstRow.gameObject, pointer, ExecuteEvents.pointerClickHandler);
+                check(inventory.rightWeapon == inventory.GetItems(InventoryCategory.Melee)[0].item, "left click equips right");
                 yield return null;
                 yield return null;
                 check(model != GameObject.Find("Inventory preview stage").transform.Find("Equipped player"), "equipping refreshes portrait");
@@ -375,24 +400,40 @@ namespace BON.Editor
                 menu.SelectItem(1, false); menu.ClearHighlight();
                 check(equippedGlow.GetComponent<Image>().color == ColourCodes.Interface.EquippedRow && glowFill.RightAlpha < 1 &&
                     equippedGlow.Find("Frame").gameObject.activeSelf, "equipped shading survives moving focus to another item");
-                equippedRow.GetComponent<Button>().onClick.Invoke();
+                void CheckCircles(InventoryGridCell row, bool left, bool right)
+                {
+                    var slot = (RectTransform)row.transform.Find("Slot");
+                    check(slot.childCount == 2 && slot.anchoredPosition.x <= -48 && slot.anchoredPosition.y == 0,
+                        "paired markers are inset and vertically centered");
+                    foreach (Transform dot in slot)
+                    {
+                        var shape = dot.GetComponent<UIRoundedCorners>();
+                        check(shape.Radius == 7 && !dot.GetComponent<Image>().raycastTarget &&
+                            (shape.Border == 0) == (dot.name == "Left" ? left : right), dot.name + " hand circle fill");
+                    }
+                }
+                CheckCircles(equippedRow, false, true);
+                ExecuteEvents.Execute(equippedRow.gameObject, pointer, ExecuteEvents.pointerClickHandler);
                 check(inventory.rightWeapon.isUnarmed, "clicking equipped main hand unequips");
                 yield return null; yield return null;
                 menu.ActivateItem(0);
-                scroll.content.GetComponentsInChildren<InventoryGridCell>().First(row => row.index == 0)
-                    .transform.Find("Hands/Left").GetComponent<Button>().onClick.Invoke();
+                pointer.button = PointerEventData.InputButton.Right;
+                var moveRow = scroll.content.GetComponentsInChildren<InventoryGridCell>().First(row => row.index == 0);
+                ExecuteEvents.Execute(moveRow.gameObject, pointer, ExecuteEvents.pointerClickHandler);
                 check(inventory.leftWeapon == inventory.GetItems(InventoryCategory.Melee)[0].item && inventory.rightWeapon.isUnarmed,
                     "offhand target equips in the chosen hand without duplicating a unique item");
                 yield return null; yield return null;
                 equippedRow = scroll.content.GetComponentsInChildren<InventoryGridCell>().First(row => row.index == 0);
                 menu.ClearHighlight();
                 check(equippedRow.transform.Find("Equipped highlight").gameObject.activeSelf, "offhand equipment also keeps the highlight");
-                menu.ActivateItem(0);
-                check(inventory.leftWeapon.isUnarmed, "clicking equipped offhand unequips");
+                CheckCircles(equippedRow, true, false);
+                ExecuteEvents.Execute(equippedRow.gameObject, pointer, ExecuteEvents.pointerClickHandler);
+                check(inventory.leftWeapon.isUnarmed, "right click again unequips offhand");
+                pointer.button = PointerEventData.InputButton.Left;
                 menu.SwitchCategory(InventoryCategory.Range);
                 menu.SwitchCategory(InventoryCategory.Melee);
                 menu.ActivateItem(0);
-                check(inventory.leftWeapon == inventory.GetItems(InventoryCategory.Melee)[0].item, "hand selection survives category changes");
+                check(inventory.rightWeapon == inventory.GetItems(InventoryCategory.Melee)[0].item, "submit ignores previous offhand choice");
                 menu.ActivateItem(0);
                 yield return null; yield return null;
                 menu.SetLoadoutMode(true);
@@ -407,10 +448,9 @@ namespace BON.Editor
                     "all eleven slot roles have distinct icon kinds");
                 WeaponItem twoHand = inventory.weaponsInventory.First(w => w.isTwoHand);
                 int twoHandIndex = inventory.GetItems(InventoryCategory.Melee).FindIndex(entry => entry.item == twoHand);
-                var both = scroll.content.GetComponentsInChildren<InventoryGridCell>().First(row => row.index == twoHandIndex).transform.Find("Hands");
-                check(both.GetComponentsInChildren<Button>().Length == 0 && both.GetComponentsInChildren<InventorySymbol>()
-                    .Count(icon => icon.symbol == InventorySymbol.Kind.FilledHand) == 2, "2H displays two fixed filled hands");
-                menu.ActivateItem(twoHandIndex); loadout.Refresh();
+                menu.ActivateItem(twoHandIndex, true); loadout.Refresh();
+                yield return null; yield return null;
+                CheckCircles(scroll.content.GetComponentsInChildren<InventoryGridCell>().First(row => row.index == twoHandIndex), true, true);
                 check(inventory.rightWeapon == twoHand && inventory.leftWeapon.isUnarmed,
                     "2H weapon equips immediately into its only valid slot");
                 check(loadout.OffHandLocked, "two-hand weapon greys and disables offhand slot");
@@ -479,7 +519,7 @@ namespace BON.Editor
                 for (int i = 0; i < tabsByIndex.Length; i++)
                 {
                     var label = tabsByIndex[i].GetComponentInChildren<TMPro.TextMeshProUGUI>();
-                    check(tabsByIndex[i].anchoredPosition == tabPositions[i] && label.fontSize == (i == 3 ? 34 : 23) &&
+                    check(tabsByIndex[i].anchoredPosition == tabPositions[i] && label.fontSize == (i == 3 ? 30 : 22) &&
                         label.color == (i == 3 ? ColourCodes.Interface.Accent : ColourCodes.Interface.Muted), "fixed tab position and emphasis: " + tabsByIndex[i].name);
                 }
                 manager.CloseLeftPanelWindows();
@@ -594,15 +634,41 @@ namespace BON.Editor
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Q));
                 yield return null; yield return null;
                 check(scroll.itemCount > 7, "Q returns to Melee category");
+                check(previousKey.text == "Q" && nextKey.text == "E" && !previousKey.isTextTruncated && !nextKey.isTextTruncated,
+                    "category arrows show both keyboard shortcuts without clipping");
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState()); yield return null;
+                menu.FocusFirstItem();
+                var firstWeapon = inventory.GetItems(InventoryCategory.Melee)[0].item;
                 InputSystem.QueueDeltaStateEvent(pad.rightTrigger, 1f);
                 yield return null; yield return null;
-                check(scroll.itemCount == 1, "RT selects Range category");
+                check(inventory.rightWeapon == firstWeapon && scroll.itemCount > 7, "RT equips right once without changing category");
                 InputSystem.QueueDeltaStateEvent(pad.rightTrigger, 0f); yield return null;
                 InputSystem.QueueDeltaStateEvent(pad.leftTrigger, 1f);
                 yield return null; yield return null;
-                check(scroll.itemCount > 7, "LT returns to Melee category");
+                check(inventory.leftWeapon == firstWeapon && inventory.rightWeapon.isUnarmed, "LT moves focused item to left");
                 InputSystem.QueueDeltaStateEvent(pad.leftTrigger, 0f); yield return null;
+                InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.South));
+                yield return null; yield return null;
+                check(inventory.rightWeapon == firstWeapon && inventory.leftWeapon.isUnarmed, "A returns weapon to default right hand");
+                InputSystem.QueueStateEvent(pad, new GamepadState()); yield return null;
+                int shieldIndex = inventory.GetItems(InventoryCategory.Melee).FindIndex(entry => entry.item == offItem);
+                var shieldRow = scroll.content.GetComponentsInChildren<InventoryGridCell>().First(row => row.index == shieldIndex);
+                ExecuteEvents.Execute(shieldRow.gameObject, pointer, ExecuteEvents.pointerClickHandler);
+                check(inventory.rightWeapon == offItem, "left click overrides shield default");
+                yield return null; yield return null;
+                EventSystem.current.SetSelectedGameObject(scroll.content.GetComponentsInChildren<InventoryGridCell>().First(row => row.index == shieldIndex).gameObject);
+                InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.South));
+                yield return null; yield return null;
+                check(inventory.leftWeapon == offItem && inventory.rightWeapon.isUnarmed, "A returns shield to default left hand");
+                InputSystem.QueueStateEvent(pad, new GamepadState()); yield return null;
+                InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.North));
+                yield return null; yield return null;
+                check(scroll.itemCount == 1, "Y selects Range category");
+                InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.West));
+                yield return null; yield return null;
+                check(scroll.itemCount > 7, "X returns to Melee category");
+                check(previousKey.text == "X" && nextKey.text == "Y", "controller category prompts match navigation");
+                InputSystem.QueueStateEvent(pad, new GamepadState()); yield return null;
                 SessionState.SetString("InventorySmokeResult", "PASS: " + assertions + " Play-mode assertions");
                 Debug.Log(SessionState.GetString("InventorySmokeResult", ""));
             }

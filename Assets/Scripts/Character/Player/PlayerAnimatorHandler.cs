@@ -42,6 +42,10 @@ namespace BON
         private int _crouchGait = CrouchGaitRules.None;
         private float _crouchTwist;
         private Transform _hipsBone, _spineBone;
+        private Transform _leftUpperArm, _leftForearm, _leftHand;
+        private int _relaxedLayer = -1;
+        private static readonly int TravelGait = Animator.StringToHash("TravelGait");
+        private const float SheathedElbowBend = 9f;
 
         [Header("Heavy Charge Presentation")]
         [Min(0.01f)] [SerializeField] private float _chargeBlendTime = 0.07f;
@@ -53,6 +57,7 @@ namespace BON
         private float _chargeSourceTime;
         private float _chargeReleaseUntil;
         private static readonly int ChargePoseTime = Animator.StringToHash("ChargePoseTime");
+        private static readonly int ChargeGaitWeight = Animator.StringToHash("ChargeGaitWeight");
 
         [Header("Guard Presentation")]
         [Min(0.01f)] [SerializeField] private float _guardBlendTime = 0.1f;
@@ -157,6 +162,7 @@ namespace BON
             _jumpOverrideLayer = animator.GetLayerIndex("Override");
             _chargeLayer = animator.GetLayerIndex("Heavy Charge");
             _crouchLayer = animator.GetLayerIndex("Crouch Locomotion");
+            _relaxedLayer = animator.GetLayerIndex("Relaxed Locomotion");
             _crouchUpperLayer = animator.GetLayerIndex("Crouch Upper Body");
             _guardRightLayer = animator.GetLayerIndex("Guard Right");
             _guardLeftLayer = animator.GetLayerIndex("Guard Left");
@@ -173,6 +179,9 @@ namespace BON
                 _rightFoot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
                 _hipsBone = animator.GetBoneTransform(HumanBodyBones.Hips);
                 _spineBone = animator.GetBoneTransform(HumanBodyBones.Spine);
+                _leftUpperArm = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+                _leftForearm = animator.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+                _leftHand = animator.GetBoneTransform(HumanBodyBones.LeftHand);
             }
 
             if (animator.isHuman)
@@ -219,6 +228,7 @@ namespace BON
             if (animator != null && animator.enabled && animator.isHuman && playerManager != null)
             {
                 ApplyCrouchTwist();
+                ApplySheathedElbowBend();
                 PlaceGuardShield(true);
                 PlaceGuardShield(false);
             }
@@ -237,6 +247,22 @@ namespace BON
                     Quaternion.AngleAxis(_sway * _w, _swayAxis) *
                     _stumbleBones[i].rotation;
             }
+        }
+
+        private void ApplySheathedElbowBend()
+        {
+            if (_relaxedLayer < 0 || !_leftUpperArm || !_leftForearm || !_leftHand ||
+                playerStats.isDead || playerManager.isAirborne || playerManager.isBlocking || animator.GetBool("isInteracting")) return;
+
+            // Follow the shared idle clip's contribution, fading out by the walk threshold.
+            float weight = animator.GetLayerWeight(_relaxedLayer) * (1f - Mathf.Clamp01(animator.GetFloat(TravelGait) / .5f));
+            if (_crouchLayer >= 0) weight *= 1f - animator.GetLayerWeight(_crouchLayer);
+            if (weight < .001f) return;
+
+            // Bend in the animated elbow plane so the shoulder and idle breathing stay intact.
+            Vector3 axis = Vector3.Cross(_leftForearm.position - _leftUpperArm.position, _leftHand.position - _leftForearm.position);
+            if (axis.sqrMagnitude > 1e-8f)
+                _leftForearm.rotation = Quaternion.AngleAxis(SheathedElbowBend * weight, axis.normalized) * _leftForearm.rotation;
         }
 
         // The guard clip is arm-only, so walk/run/crouch lean and twist of the chest would
@@ -517,7 +543,15 @@ namespace BON
             _chargeWeapon = null;
             _chargeHeld = false;
             _chargeHeldSeconds = _chargeSourceTime = _chargeReleaseUntil = 0f;
-            if (animator != null && _chargeLayer >= 0) animator.SetLayerWeight(_chargeLayer, 0f);
+            if (animator != null && _chargeLayer >= 0) SetChargeWeight(0f);
+        }
+
+        private void SetChargeWeight(float weight)
+        {
+            // The authored left run faces right. Fade to a mirrored lateral gait
+            // with the charge pose, leaving travel and the directional blend intact.
+            animator.SetLayerWeight(_chargeLayer, weight);
+            animator.SetFloat(ChargeGaitWeight, weight);
         }
 
         private bool CanPresentCharge => _chargeLayer >= 0 && _chargeClipLength > 0f &&
@@ -558,7 +592,7 @@ namespace BON
                 target = 1f;
             }
             float blend = 1f - Mathf.Exp(-Mathf.Max(0f, delta) / Mathf.Max(0.01f, _chargeBlendTime));
-            animator.SetLayerWeight(_chargeLayer, Mathf.Lerp(animator.GetLayerWeight(_chargeLayer), target, blend));
+            SetChargeWeight(Mathf.Lerp(animator.GetLayerWeight(_chargeLayer), target, blend));
         }
 
         public float PrepareChargeRelease(WeaponItem weapon, string attackState, float blendSeconds)

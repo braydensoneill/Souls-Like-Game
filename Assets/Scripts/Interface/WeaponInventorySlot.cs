@@ -71,7 +71,7 @@ namespace BON
         public void EquipThisItem()
         {
             if (item == null) return;
-            playerInventory.EquipWeapon(item, playerInventory.UsesLeftHand(item));
+            playerInventory.EquipWeapon(item, PlayerInventory.DefaultsToLeftHand(item));
             uiManager.RefreshEquipmentUI();
         }
 

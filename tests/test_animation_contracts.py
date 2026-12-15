@@ -70,6 +70,19 @@ class AnimationContracts(unittest.TestCase):
             name = re.search(r"74: " + motion[1] + r"\n\s+second: (\w+)", meta)[1]
             self.assertIn(("F" if y > 0 else "B") + ("L" if x < 0 else "R"), name)
 
+    def test_charged_left_run_keeps_lateral_stride_and_normal_default(self):
+        runs = {field(child, 'm_Position'): child for child in self.tree.split('  - serializedVersion: 2')[1:]}
+        left = field(runs['{x: -1, y: 0}'], 'm_Motion')
+        gait = self.blocks[re.search(r'fileID: (-?\d+)', left)[1]]
+        self.assertEqual(field(gait, 'm_BlendParameter'), 'ChargeGaitWeight')
+        normal, charged = gait.split('  - serializedVersion: 2')[1:]
+        self.assertEqual(field(normal, 'm_Threshold'), '0')
+        self.assertEqual(field(normal, 'm_Mirror'), '0')
+        self.assertEqual(field(charged, 'm_Threshold'), '1')
+        self.assertEqual(field(charged, 'm_Motion'), field(runs['{x: 1, y: 0}'], 'm_Motion'))
+        self.assertEqual(field(charged, 'm_Mirror'), '1')
+        self.assertEqual(float(field(charged, 'm_CycleOffset')), .5)
+
     def test_speed_parameter_only_affects_reachable_melee_states(self):
         self.assertEqual(len(self.attacks), 7)
         self.assertRegex(self.text, r"m_Name: AttackSpeed\n\s+m_Type: 1\n\s+m_DefaultFloat: 1")
@@ -143,12 +156,12 @@ class AnimationContracts(unittest.TestCase):
         inputs = ASSETS / 'Scripts/Input'
         asset = json.loads((inputs / 'PlayerControls.inputactions').read_text())
         wrapper = (inputs / 'PlayerControls.cs').read_text()
-        for action, paths in [('RB', {'<Mouse>/rightButton', '<Gamepad>/rightTrigger'}),
-                              ('LB', {'<Mouse>/leftButton', '<Gamepad>/leftTrigger'})]:
+        for action, paths in [('RB', {'<Mouse>/leftButton', '<Gamepad>/rightTrigger'}),
+                      ('LB', {'<Mouse>/rightButton', '<Gamepad>/leftTrigger'})]:
             actual = {b['path'] for group in asset['maps'] for b in group['bindings'] if b['action'] == action}
             self.assertEqual(actual, paths)
             for path in paths:
-                self.assertIn(path, wrapper)
+                self.assertRegex(wrapper.replace('""', '"'), rf'"path": "{re.escape(path)}",[^{{}}]*"action": "{action}"')
         layer = self.text.split('m_Name: Dual Wield Legs\n', 1)[1].split('m_Controller:', 1)[0]
         self.assertIn('m_SyncedLayerIndex: 0', layer)
         self.assertIn('m_DefaultWeight: 0', layer)
@@ -975,12 +988,12 @@ class AnimationContracts(unittest.TestCase):
         slot = (ASSETS / "Scripts/Interface/WeaponInventorySlot.cs").read_text()
         ui = (ASSETS / "Scripts/Interface/InventoryMenuUI.cs").read_text()
         inventory = (ASSETS / "Scripts/Character/Player/PlayerInventory.cs").read_text()
-        self.assertIn('playerInventory.EquipWeapon(item, playerInventory.UsesLeftHand(item));', slot)
-        self.assertIn('inventory.EquipWeapon(weapon, inventory.UsesLeftHand(weapon));', method(ui, 'ActivateItem'))
-        self.assertIn('HandPair(', method(ui, 'CreateRow'))
-        self.assertIn('HandPair(', method(ui, 'UpdateDescription'))
+        self.assertIn('PlayerInventory.DefaultsToLeftHand(item)', slot)
+        self.assertIn('leftHand ?? PlayerInventory.DefaultsToLeftHand(weapon)', method(ui, 'ActivateItem'))
+        self.assertIn('inventory.EquipWeapon(weapon, left)', method(ui, 'ActivateItem'))
+        self.assertNotIn('HandPair(', ui)
         self.assertNotIn('ShowEquipmentTargets', ui)
-        self.assertIn('else leftHandPreferences[weapon] = left;', method(inventory, 'ChooseHand'))
+        self.assertNotIn('leftHandPreferences', inventory)
         self.assertIn('EquipmentSelectionRules.Resolve(', inventory)
         self.assertNotIn('weaponsInRightHandSlots[playerInventory.currentRightWeaponIndex]', slot)
 

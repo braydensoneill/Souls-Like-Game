@@ -38,7 +38,9 @@ namespace BON.Editor
             var children = baseTree.children.Select(child =>
             {
                 Motion motion;
-                string name = child.motion.name;
+                // The charged left run wraps the normal clip at weight zero.
+                string name = child.motion is BlendTree gait && gait.blendParameter == "ChargeGaitWeight"
+                    ? gait.children.First(c => c.threshold == 0f).motion.name : child.motion.name;
                 if (name.StartsWith("Core_OH_"))
                     motion = clips[name.Replace("Core_OH_", "Core_TH_")];
                 else if (name == "Sprint Forward")

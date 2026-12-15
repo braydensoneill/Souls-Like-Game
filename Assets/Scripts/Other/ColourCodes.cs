@@ -19,6 +19,7 @@ namespace BON
             }
             public static readonly Color HeaderFooterGlass = BackgroundOverlay(.66f);
             public static readonly Color InventoryGlass = BackgroundOverlay(.33f);
+            public static readonly Color InventoryListGlass = BackgroundOverlay(.45f);
             public static readonly Color Backdrop = BackgroundOverlay(.76f);
             public static readonly Color Panel = BackgroundOverlay(.80f);
             public static readonly Color PanelStrong = BackgroundOverlay(.94f);

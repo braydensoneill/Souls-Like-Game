@@ -5,14 +5,15 @@ namespace BON
 {
     /// <summary>
     /// One world capture with a subtle half-resolution body blur and a stronger
-    /// quarter-resolution header/footer blur. UI and portrait remain sharp.
+    /// quarter-resolution blur for navigation strips and footer. UI and portrait remain sharp.
     /// </summary>
     public class UIFrostedGlass : MonoBehaviour
     {
         private Camera sourceCamera;
         private Canvas canvas;
         private RawImage[] panels;
-        private RawImage listGlass;
+        private RawImage listGlass, categoryGlass;
+        public RectTransform CategoryStrip => categoryGlass.rectTransform;
         private float listRight;
         private Material blurMaterial;
         private RenderTexture blurred, scratch;
@@ -25,33 +26,36 @@ namespace BON
         public RenderTexture BlurredTexture => blurred;
         public RenderTexture BodyBlurredTexture => bodyBlurred;
 
-        public void Initialize(Camera source, RectTransform header, RectTransform body, RectTransform footer, float scrollbarX)
+        public void Initialize(Camera source, RectTransform header, RectTransform body, RectTransform footer, float scrollbarX, float categoryHeight)
         {
-            var sections = new[] { header, body, footer };
             listRight = scrollbarX;
             sourceCamera = source;
             canvas = GetComponent<Canvas>();
-            panels = new RawImage[sections.Length];
-            for (int i = 0; i < sections.Length; i++)
-            {
-                var glass = new GameObject("Frosted glass", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
-                Stretch(glass.rectTransform, sections[i]);
-                glass.transform.SetAsFirstSibling();
-                if (sections[i] == body)
-                {
-                    listGlass = glass;
-                    glass.rectTransform.anchorMax = Vector2.up;
-                    glass.rectTransform.offsetMax = new Vector2(listRight, 0);
-                }
-                glass.texture = Texture2D.blackTexture;
-                glass.raycastTarget = false;
-                panels[i] = glass;
-                var tint = new GameObject("Tint", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-                Stretch(tint.rectTransform, glass.transform);
-                tint.color = glass == listGlass ? ColourCodes.Interface.InventoryGlass : ColourCodes.Interface.HeaderFooterGlass;
-                tint.raycastTarget = false;
-            }
+            var bandTint = ColourCodes.Interface.HeaderFooterGlass;
+            // Adjacent UV regions, not stacked translucent panels.
+            listGlass = CreateGlass(body, ColourCodes.Interface.InventoryListGlass);
+            listGlass.rectTransform.anchorMax = Vector2.up;
+            listGlass.rectTransform.offsetMax = new Vector2(listRight, -categoryHeight);
+            categoryGlass = CreateGlass(body, bandTint, "Category glass");
+            CategoryStrip.anchorMin = CategoryStrip.anchorMax = Vector2.up;
+            CategoryStrip.offsetMin = new Vector2(0, -categoryHeight);
+            CategoryStrip.offsetMax = new Vector2(listRight, 0);
+            panels = new[] { CreateGlass(header, bandTint), categoryGlass, listGlass, CreateGlass(footer, bandTint) };
             if (isActiveAndEnabled) StartCapture();
+        }
+
+        private static RawImage CreateGlass(RectTransform section, Color colour, string name = "Frosted glass")
+        {
+            var glass = new GameObject(name, typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+            Stretch(glass.rectTransform, section);
+            glass.transform.SetAsFirstSibling();
+            glass.texture = Texture2D.blackTexture;
+            glass.raycastTarget = false;
+            var tint = new GameObject("Tint", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            Stretch(tint.rectTransform, glass.transform);
+            tint.color = colour;
+            tint.raycastTarget = false;
+            return glass;
         }
 
         private static void Stretch(RectTransform rect, Transform parent)
@@ -78,8 +82,8 @@ namespace BON
                 var panel = panels[i];
                 var section = (RectTransform)panel.transform.parent;
                 float extra = Mathf.Max(0, (Screen.width / canvas.scaleFactor - section.rect.width) * .5f);
-                panel.rectTransform.offsetMin = new Vector2(-extra, 0);
-                panel.rectTransform.offsetMax = new Vector2(panel == listGlass ? listRight : extra, 0);
+                panel.rectTransform.offsetMin = new Vector2(-extra, panel.rectTransform.offsetMin.y);
+                panel.rectTransform.offsetMax = new Vector2(panel == listGlass || panel == categoryGlass ? listRight : extra, panel.rectTransform.offsetMax.y);
                 panel.rectTransform.GetWorldCorners(corners);
                 Vector2 min = RectTransformUtility.WorldToScreenPoint(null, corners[0]);
                 Vector2 max = RectTransformUtility.WorldToScreenPoint(null, corners[2]);

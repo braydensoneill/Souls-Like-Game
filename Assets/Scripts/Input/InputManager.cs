@@ -123,7 +123,7 @@ namespace BON
                 inputActions.PlayerActions.RT.canceled += i => _rightTriggerHeld = false;
                 inputActions.PlayerActions.LT.performed += i => { input_LT = true; _leftTriggerHeld = true; };
                 inputActions.PlayerActions.LT.canceled += i => _leftTriggerHeld = false;
-                // Legacy action names: RB = right mouse/RT, LB = left mouse/LT.
+                // Legacy action names: RB = left mouse/RT, LB = right mouse/LT.
                 inputActions.PlayerActions.RB.performed += i => input_RB = true;
                 inputActions.PlayerActions.RB.canceled += i => input_RB = false;
 
