@@ -52,6 +52,10 @@ namespace BON
         [Header("Guard Presentation")]
         [Min(0.01f)] [SerializeField] private float _guardBlendTime = 0.1f;
         [Range(-90f, 90f)] [SerializeField] private float _guardWeaponAngle = 45f;
+        // The mirrored clip uses a different hand mount. Align the blade face to each support palm.
+        // Y rolls the face; X/Z tilt the length toward the opposite palm.
+        [SerializeField] private Vector3 _supportedGuardRotation = new Vector3(-13f, 86f, 4.5f);
+        [SerializeField] private Vector3 _mirroredSupportedGuardRotation = new Vector3(-5f, 65f, 3f);
         [UnityEngine.Serialization.FormerlySerializedAs("_blockHitPause")]
         [Min(0f)] [SerializeField] private float _blockHitSlowDuration = 0.18f;
         [Range(0.01f, 1f)] [SerializeField] private float _blockHitSpeedMultiplier = 0.2f;
@@ -420,14 +424,18 @@ namespace BON
             float both = _guardTwoHandLayer >= 0 ? animator.GetLayerWeight(_guardTwoHandLayer) : 0f;
             float right = _guardRightLayer >= 0 ? animator.GetLayerWeight(_guardRightLayer) : 0f;
             float left = _guardLeftLayer >= 0 ? animator.GetLayerWeight(_guardLeftLayer) : 0f;
-            SetGuardAngles(Mathf.Max(right, _mirroredGuard ? 0f : both), Mathf.Max(left, _mirroredGuard ? both : 0f));
+            SetGuardAngles(right, left, both);
         }
 
-        private void SetGuardAngles(float right, float left)
+        private void SetGuardAngles(float right, float left, float supported = 0f)
         {
             if (_weaponSlots == null) return;
-            if (_weaponSlots.rightHandSlot != null) _weaponSlots.rightHandSlot.SetGuardAngle(right * _guardWeaponAngle);
-            if (_weaponSlots.leftHandSlot != null) _weaponSlots.leftHandSlot.SetGuardAngle(-left * _guardWeaponAngle);
+            Vector3 rightAngles = Vector3.up * (right * _guardWeaponAngle);
+            Vector3 leftAngles = Vector3.down * (left * _guardWeaponAngle);
+            if (_mirroredGuard) leftAngles += supported * _mirroredSupportedGuardRotation;
+            else rightAngles += supported * _supportedGuardRotation;
+            if (_weaponSlots.rightHandSlot != null) _weaponSlots.rightHandSlot.SetGuardRotation(rightAngles);
+            if (_weaponSlots.leftHandSlot != null) _weaponSlots.leftHandSlot.SetGuardRotation(leftAngles);
         }
 
         private void BlendGuard(int layer, bool active, float blend)

@@ -38,16 +38,17 @@ namespace BON
         public bool isBackSlot;
         #endregion
         public GameObject currentWeaponModel;
-        private Transform _guardPivot;
-        private Quaternion _restRotation;
-        private float _guardAngle;
+        private Transform _guardMount;
+        private Quaternion _gripAxes;
+        private Vector3 _guardAngles;
 
-        public void SetGuardAngle(float angle)
+        public void SetGuardRotation(Vector3 angles)
         {
-            if (_guardPivot == null || _guardAngle == angle) return;
-            // Pivot-local Y runs along the model. Always start from the authored grip.
-            _guardPivot.localRotation = _restRotation * Quaternion.AngleAxis(angle, Vector3.up);
-            _guardAngle = angle;
+            if (_guardMount == null || _guardAngles == angles) return;
+            // Convert from the authored grip axes to slot space without editing the model.
+            _guardMount.localRotation = angles == Vector3.zero ? Quaternion.identity :
+                _gripAxes * Quaternion.Euler(angles) * Quaternion.Inverse(_gripAxes);
+            _guardAngles = angles;
         }
 
         public void UnloadWeapon()
@@ -60,8 +61,7 @@ namespace BON
 
         public void UnloadWeaponAndDestroy()
         {
-            _guardPivot = null;
-            _guardAngle = 0f;
+            SetGuardRotation(Vector3.zero);
             if(currentWeaponModel != null)
             {
                 currentWeaponModel.SetActive(false);
@@ -80,13 +80,21 @@ namespace BON
                 return;
             }
 
-            currentWeaponModel = Instantiate(weaponItem.modelPrefab, GetMount(weaponItem.isShield), false);
-            ResetModelTransform(currentWeaponModel.transform);
-            if (!weaponItem.isShield && !weaponItem.isUnarmed)
+            Transform mount = GetMount(weaponItem.isShield);
+            if ((isRightHandSlot || isLeftHandSlot) && !weaponItem.isShield && !weaponItem.isUnarmed)
             {
-                _guardPivot = currentWeaponModel.transform.Find("WeaponPivot") ?? currentWeaponModel.transform;
-                _restRotation = _guardPivot.localRotation;
+                // Keep the shared slot at rest for shields and inventory previews.
+                if (_guardMount == null)
+                {
+                    _guardMount = new GameObject("Guard Mount").transform;
+                    _guardMount.SetParent(mount, false);
+                }
+                mount = _guardMount;
+                Transform pivot = weaponItem.modelPrefab.transform.Find("WeaponPivot");
+                _gripAxes = pivot != null ? pivot.localRotation : Quaternion.identity;
             }
+            currentWeaponModel = Instantiate(weaponItem.modelPrefab, mount, false);
+            ResetModelTransform(currentWeaponModel.transform);
         }
     }
 }
