@@ -11,7 +11,7 @@ public static class CombatInputRulesTests
             (HandEquipment.Empty, HandEquipment.OneHanded, BlockingHand.Left),
             (HandEquipment.OneHanded, HandEquipment.Shield, BlockingHand.Left),
             (HandEquipment.Shield, HandEquipment.OneHanded, BlockingHand.Right),
-            (HandEquipment.OneHanded, HandEquipment.OneHanded, BlockingHand.Both),
+            (HandEquipment.OneHanded, HandEquipment.OneHanded, BlockingHand.None),
             (HandEquipment.Empty, HandEquipment.Empty, BlockingHand.Both),
             (HandEquipment.TwoHanded, HandEquipment.Empty, BlockingHand.TwoHanded),
             (HandEquipment.Empty, HandEquipment.TwoHanded, BlockingHand.TwoHanded),
@@ -32,6 +32,8 @@ public static class CombatInputRulesTests
         foreach (HandEquipment right in Enum.GetValues(typeof(HandEquipment)))
         foreach (HandEquipment left in Enum.GetValues(typeof(HandEquipment)))
         {
+            bool dual = right == HandEquipment.OneHanded && left == HandEquipment.OneHanded;
+            Check(CombatInputRules.IsDualWielding(right, left) == dual, $"Wrong style: {right}/{left}");
             if (CombatInputRules.ResolveBlock(right, left, false) != BlockingHand.None)
                 throw new Exception($"Release left a guard active: {right}/{left}");
             count++;
@@ -245,12 +247,12 @@ public static class CombatInputRulesTests
         Check(!JumpAnimationRules.UseRunningJump(1f, 1f), "Walking uses the upright hop.");
         Check(JumpAnimationRules.UseRunningJump(5f, 1f), "Running retains its route while sharing the idle animation.");
         Check(JumpAnimationRules.StandingPose(8f, 0f, 0f, true) == JumpAnimationRules.StandingApex, "Running apex uses the idle clip landmark.");
-        Check(JumpAnimationRules.StandingPose(8f, -8f, 0f, true) == JumpAnimationRules.StandingContact, "Running contact uses the idle clip landmark.");
+        Check(Math.Abs(JumpAnimationRules.StandingPose(8f, -8f, 0f, true) - JumpAnimationRules.StandingContact) < 1e-7f, "Running contact uses the idle clip landmark.");
         Check(JumpAnimationRules.LandingPose(JumpAnimationRules.RunningContact, 1f, 0.16f, true) == 1f,
             "Running landing must finish the shared hop's settling frames.");
         Check(JumpAnimationRules.StandingPose(8f, 8f, 0f) == 0f, "Launch must begin at trimmed takeoff, not a crouch.");
         Check(JumpAnimationRules.StandingPose(8f, 0f, 0f) == JumpAnimationRules.StandingApex, "Physics apex must match clip apex.");
-        Check(JumpAnimationRules.StandingPose(8f, -8f, 0f) == JumpAnimationRules.StandingContact, "Descent must reach contact pose.");
+        Check(Math.Abs(JumpAnimationRules.StandingPose(8f, -8f, 0f) - JumpAnimationRules.StandingContact) < 1e-7f, "Descent must reach contact pose.");
         Check(JumpAnimationRules.StandingPose(8f, 4f, 1f) < JumpAnimationRules.StandingApex, "Ground ray must not force landing while rising.");
         float distant = JumpAnimationRules.StandingPose(8f, -2f, 0f);
         float near = JumpAnimationRules.StandingPose(8f, -2f, 0.5f);

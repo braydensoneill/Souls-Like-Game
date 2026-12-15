@@ -443,13 +443,13 @@ namespace BON
                 playerManager.isSprinting = false;
                 return;
             }
-            if (playerAttacker.IsAttacking)
+            if (playerAttacker.AttackControlsMovement)
             {
                 rigidbody.linearVelocity = _pendingAttackMotion / delta;
                 _pendingAttackMotion = Vector3.zero;
                 return;
             }
-            if (playerAnimatorHandler.animator.GetBool("isInteracting"))
+            if (playerAnimatorHandler.animator.GetBool("isInteracting") && !playerAttacker.IsMobileAttack)
             {
                 playerManager.isSprinting = false;
                 return;
@@ -467,8 +467,8 @@ namespace BON
 
         public void UpdateLocomotionAnimation()
         {
-            // The attack supplies its own footwork. Keep input for turning and recovery.
-            bool planted = playerAttacker.IsAttacking;
+            // Only committed full-body attacks supply their own footwork.
+            bool planted = playerAttacker.AttackControlsMovement;
             Vector3 local = planted ? Vector3.zero : myTransform.InverseTransformDirection(GetMovementInput());
             // Crouch speed even while the layer fades in or out, so the gait never races.
             float crouchSpeed = _crouchSpeed * inputManager.moveAmount;
@@ -510,7 +510,7 @@ namespace BON
             // follow-through, and movement can a moment later. Attack presses chain through the combo window instead.
             if (playerAttacker.CanDodgeCancel)
             {
-                if (_wantsToDodge || (_wantsToMove && playerAttacker.CanMoveCancel))
+                if (_wantsToDodge || (_wantsToMove && !playerAttacker.IsMobileAttack && playerAttacker.CanMoveCancel))
                     CancelCurrentAction();
 
                 return;
@@ -818,7 +818,7 @@ namespace BON
             // An attack step needs exact support, not a damped correction that
             // loses a little height to gravity every fixed step. Only snap when
             // THIS ground probe succeeded, so walking off an edge still falls.
-            bool groundedAttack = _groundFound && playerAttacker.IsAttacking;
+            bool groundedAttack = _groundFound && playerAttacker.AttackControlsMovement;
             if(_justLanded || groundedAttack)
             {
                 myTransform.position = _targetPosition;

@@ -89,8 +89,11 @@ namespace BON
             if (weapon.isTwoHand) return HandEquipment.TwoHanded;
             if (weapon.isShield) return HandEquipment.Shield;
             if (weapon.isBow) return HandEquipment.Bow;
-            return HandEquipment.OneHanded;
+            return weapon.isMeleeWeapon ? HandEquipment.OneHanded : HandEquipment.Other;
         }
+
+        public bool IsDualWielding => CombatInputRules.IsDualWielding(
+            GetHandEquipment(rightWeapon), GetHandEquipment(leftWeapon));
 
         private void Awake()
         {

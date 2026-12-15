@@ -121,11 +121,11 @@ class AnimationContracts(unittest.TestCase):
         motor = (ASSETS / "Scripts/Character/Player/PlayerLocomotion.cs").read_text()
         movement = motor.split("public void HandleMovement(float delta)")[1].split("public void UpdateLocomotionAnimation()")[0]
         self.assertIn('if (playerManager.isAirborne)', movement)
-        self.assertRegex(movement, r'if \(playerAttacker.IsAttacking\)\s*\{\s*rigidbody.linearVelocity = _pendingAttackMotion / delta;\s*_pendingAttackMotion = Vector3.zero;\s*return;')
+        self.assertRegex(movement, r'if \(playerAttacker.AttackControlsMovement\)\s*\{\s*rigidbody.linearVelocity = _pendingAttackMotion / delta;\s*_pendingAttackMotion = Vector3.zero;\s*return;')
         self.assertIn('_pendingAttackMotion += planarDelta;', method(motor, 'QueueAttackMotion'))
         self.assertIn('_pendingAttackMotion = Vector3.zero;', method(motor, 'StopForAttack'))
-        self.assertIn('if (playerAnimatorHandler.animator.GetBool("isInteracting"))', movement)
-        self.assertLess(movement.index('if (playerManager.isAirborne)'), movement.index('if (playerAttacker.IsAttacking)'))
+        self.assertIn('if (playerAnimatorHandler.animator.GetBool("isInteracting") && !playerAttacker.IsMobileAttack)', movement)
+        self.assertLess(movement.index('if (playerManager.isAirborne)'), movement.index('if (playerAttacker.AttackControlsMovement)'))
         self.assertIn('if (playerStats.isDead)', movement)
         self.assertIn('GetMovementInput().normalized * GetGroundSpeed()', movement)
         self.assertIn('Vector3.ProjectOnPlane(moveDirection, _normalVector)', movement)
@@ -134,9 +134,31 @@ class AnimationContracts(unittest.TestCase):
         self.assertRegex(root, r"if \(playerAttacker != null && playerAttacker.IsAttacking\)\s*\{\s*playerLocomotion.QueueAttackMotion\(_deltaPosition\);\s*return;")
         self.assertLess(root.index('animator.deltaPosition'), root.index('_deltaPosition.y = 0'))
         self.assertLess(root.index('_deltaPosition.y = 0'), root.index('QueueAttackMotion'))
+        self.assertLess(root.index('playerAttacker.IsMobileAttack) return;'), root.index('animator.deltaPosition'))
         self.assertNotIn('animator.deltaRotation', root)
         self.assertIn('playerLocomotion.GetActionRootMotionVelocity(_deltaPosition, _delta)', root)
         self.assertIn('playerLocomotion.rigidbody.linearVelocity = _velocity', root)
+
+    def test_melee_bindings_and_dual_movement(self):
+        inputs = ASSETS / 'Scripts/Input'
+        asset = json.loads((inputs / 'PlayerControls.inputactions').read_text())
+        wrapper = (inputs / 'PlayerControls.cs').read_text()
+        for action, paths in [('RB', {'<Mouse>/rightButton', '<Gamepad>/rightTrigger'}),
+                              ('LB', {'<Mouse>/leftButton', '<Gamepad>/leftTrigger'})]:
+            actual = {b['path'] for group in asset['maps'] for b in group['bindings'] if b['action'] == action}
+            self.assertEqual(actual, paths)
+            for path in paths:
+                self.assertIn(path, wrapper)
+        layer = self.text.split('m_Name: Dual Wield Legs\n', 1)[1].split('m_Controller:', 1)[0]
+        self.assertIn('m_SyncedLayerIndex: 0', layer)
+        self.assertIn('m_DefaultWeight: 0', layer)
+        state = re.search(r'm_State: \{fileID: (-?\d+)\}', layer)[1]
+        self.assertEqual(field(layer, 'm_Motion'), field(self.blocks[state], 'm_Motion'))
+        attacker = (ASSETS / 'Scripts/Character/Player/PlayerAttacker.cs').read_text()
+        play = method(attacker, 'PlayAttack')
+        self.assertIn('if (!_dualSwing) playerLocomotion.StopForAttack();', play)
+        self.assertLess(play.index('CrossFadeInFixedTime'), play.index('_nextDualLeft = !isLeft;'))
+        self.assertIn('SetLayerWeight(_dualLegsLayer, 0f)', method(attacker, 'EndAttack'))
 
     def test_attacks_stop_immediately_and_trim_only_safe_phases(self):
         attacker = (ASSETS / "Scripts/Character/Player/PlayerAttacker.cs").read_text()
@@ -171,7 +193,7 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn('landingCarryVelocity = Vector3.zero;', stop)
         self.assertIn('playerManager.isSprinting = false;', stop)
         falling = motor.split('public void HandleFalling(')[1].split('private void BecomeAirborne()')[0]
-        self.assertIn('bool groundedAttack = _groundFound && playerAttacker.IsAttacking;', falling)
+        self.assertIn('bool groundedAttack = _groundFound && playerAttacker.AttackControlsMovement;', falling)
         self.assertIn('if(_justLanded || groundedAttack)', falling)
         self.assertNotIn('StopForAttack();', falling)
         animation = motor.split('public void UpdateLocomotionAnimation()')[1].split('private bool IsBuffered')[0]
@@ -179,7 +201,7 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn('float speed = GetGroundSpeed();', animation)
         self.assertIn('Mathf.InverseLerp(_walkSpeed, _movementSpeed, speed)', animation)
         self.assertIn('local = local.normalized * gait;', animation)
-        self.assertIn('bool planted = playerAttacker.IsAttacking;', animation)
+        self.assertIn('bool planted = playerAttacker.AttackControlsMovement;', animation)
         self.assertNotIn('StopForAttack();', method(motor, 'HandleMovement'))
         self.assertIn('Vector3 local = planted ? Vector3.zero :', animation)
         self.assertRegex(animation, r'if \(planted\)\s*\{\s*playerAnimatorHandler.StopLocomotionAnimation\(\);\s*return;')

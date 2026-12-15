@@ -50,7 +50,12 @@ namespace BON
         public bool input_LT;
         public bool input_RB;
         public bool input_RBHold;
-        public bool input_LB;
+        private bool _guardHeld;
+        public bool input_LB
+        {
+            get => _guardHeld && !playerInventory.IsDualWielding;
+            set => _guardHeld = value;
+        }
         public bool input_CriticalAttack;
         public bool input_Jump;
         public bool input_Crouch;
@@ -118,7 +123,7 @@ namespace BON
                 inputActions.PlayerActions.RT.canceled += i => _rightTriggerHeld = false;
                 inputActions.PlayerActions.LT.performed += i => { input_LT = true; _leftTriggerHeld = true; };
                 inputActions.PlayerActions.LT.canceled += i => _leftTriggerHeld = false;
-                // RB / left mouse is attack intent; LB / right mouse is guard intent.
+                // Legacy action names: RB = right mouse/RT, LB = left mouse/LT.
                 inputActions.PlayerActions.RB.performed += i => input_RB = true;
                 inputActions.PlayerActions.RB.canceled += i => input_RB = false;
 
@@ -260,8 +265,9 @@ namespace BON
 
             // Held state is separate from the RT/LT press flags cleared in LateUpdate.
             // This covers charging melee, drawing/aiming bows, casters and shield holds.
+            bool dual = playerInventory.IsDualWielding;
             playerLocomotion.SetCombatInputHeld(input_RB || input_LB ||
-                _rightTriggerHeld || _leftTriggerHeld || _criticalAttackHeld);
+                _rightTriggerHeld || (_leftTriggerHeld && !dual) || _criticalAttackHeld);
 
             WeaponItem right = playerInventory.rightWeapon;
             WeaponItem left = playerInventory.leftWeapon;
@@ -327,6 +333,18 @@ namespace BON
             {
                 playerAttacker.ClearBufferedAttack();
                 playerAnimatorHandler.ClearAttackCharge();
+                return;
+            }
+
+            if (dual)
+            {
+                // Consume on press. Holding or releasing cannot add a second swing.
+                if (attackHeld)
+                {
+                    ResetAttackInput(true);
+                    playerAttacker.QueueDualAttack();
+                }
+                playerAttacker.HandleBufferedAttack();
                 return;
             }
 

@@ -828,6 +828,8 @@ namespace BON
             if (playerManager == null || playerStats.isDead || !animator.GetBool("isInteracting"))
                 return;
 
+            if (playerAttacker != null && playerAttacker.IsMobileAttack) return;
+
             // While airborne, physics (gravity + HandleFalling) owns the rigidbody
             if (playerManager.isAirborne)
                 return;

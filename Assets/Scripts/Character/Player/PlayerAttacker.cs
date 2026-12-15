@@ -57,6 +57,12 @@ namespace BON
         private bool _bufferedAttackIsLeft;
         private bool _bufferedAttackIsHeavy;
         private WeaponItem _bufferedWeapon;
+        private WeaponItem _dualRight, _dualLeft;
+        private bool _nextDualLeft;
+        private bool _dualSwing;
+        private int _dualLegsLayer;
+        public bool IsMobileAttack => _dualSwing && IsAttacking;
+        public bool AttackControlsMovement => !_dualSwing && IsAttacking;
         private WeaponItem _comboWeapon;
         private bool _comboIsLeft;
         private static readonly int AttackSpeed = Animator.StringToHash("AttackSpeed");
@@ -104,11 +110,32 @@ namespace BON
             playerLocomotion = GetComponentInParent<PlayerLocomotion>();
             _animator = GetComponent<Animator>();
             _overrideLayerIndex = _animator.GetLayerIndex("Override");
+            _dualLegsLayer = _animator.GetLayerIndex("Dual Wield Legs");
         }
 
         public void TickAttackState()
         {
+            RefreshDualPair();
             TrackAttack();
+        }
+
+        private void RefreshDualPair()
+        {
+            bool dual = playerInventory.IsDualWielding;
+            WeaponItem right = dual ? playerInventory.rightWeapon : null;
+            WeaponItem left = dual ? playerInventory.leftWeapon : null;
+            if (_dualRight == right && _dualLeft == left) return;
+            _dualRight = right;
+            _dualLeft = left;
+            _nextDualLeft = false;
+            ClearBufferedAttack();
+        }
+
+        public void QueueDualAttack()
+        {
+            RefreshDualPair();
+            if (_dualRight != null && !playerStats.isDead && !playerManager.isAirborne)
+                BufferAttack(_nextDualLeft, false);
         }
 
         #region Attack Pacing
@@ -130,8 +157,9 @@ namespace BON
             EndAttack();
             _bufferedAttackAt = float.NegativeInfinity;
             playerLocomotion.EnterStrafeMode();
-            // Discard run momentum before the attack clip takes over translation.
-            playerLocomotion.StopForAttack();
+            // Latch movement ownership for this swing, even if equipment changes.
+            _dualSwing = playerInventory.IsDualWielding;
+            if (!_dualSwing) playerLocomotion.StopForAttack();
             // This blend duration is seconds, independent of the outgoing clip length.
             _animator.SetBool("isInteracting", true);
             SetBlockingHand(BlockingHand.None);
@@ -167,6 +195,11 @@ namespace BON
             // Convert source-clip seconds back to state seconds or 1.5x wind-up
             // multiplies the trim too, skipping early hit events on short attacks.
             _animator.CrossFadeInFixedTime(stateHash, _attackBlendIn, _overrideLayerIndex, trimSeconds / windupSpeed);
+            if (_dualSwing)
+            {
+                _nextDualLeft = !isLeft;
+                if (_dualLegsLayer >= 0) _animator.SetLayerWeight(_dualLegsLayer, 1f);
+            }
 
             _phase = AttackPhase.Windup;
             _isHeavyAttack = isHeavy;
@@ -217,6 +250,8 @@ namespace BON
                 return;
 
             _phase = AttackPhase.None;
+            if (_dualSwing && _dualLegsLayer >= 0) _animator.SetLayerWeight(_dualLegsLayer, 0f);
+            _dualSwing = false;
             _animator.SetFloat(AttackSpeed, 1f);
             _animator.SetBool("canDoCombo", false);
             _animator.SetBool("isUsingRightHand", false);
@@ -274,6 +309,18 @@ namespace BON
         // Fires an attack pressed during another action as soon as it can come out (combo window or free)
         public void HandleBufferedAttack()
         {
+            RefreshDualPair();
+            if (!HasBufferedAttack) return;
+            if (_dualRight != null)
+            {
+                // Only cross hands once the previous hit window is closed. Other
+                // actions retain their normal lock and the buffer still expires.
+                if (playerStats.isDead || playerManager.isAirborne) { ClearBufferedAttack(); return; }
+                if (_animator.GetBool("isInteracting") && !(_dualSwing && CanDodgeCancel)) return;
+                ClearBufferedAttack();
+                HandleLightAttack(_bufferedWeapon, _bufferedAttackIsLeft);
+                return;
+            }
             WeaponItem equipped = EquippedAttackWeapon(_bufferedAttackIsLeft);
             bool selectedLeft = CombatInputRules.ResolveAttackHand(playerInventory.GetHandEquipment(playerInventory.rightWeapon),
                 playerInventory.GetHandEquipment(playerInventory.leftWeapon)) == AttackHand.Left;
@@ -282,7 +329,7 @@ namespace BON
                 _bufferedAttackAt = float.NegativeInfinity;
                 return;
             }
-            if (!HasBufferedAttack || playerManager.isAirborne)
+            if (playerManager.isAirborne)
                 return;
 
             if (_animator.GetBool("isInteracting") && !CanChain(equipped, _bufferedAttackIsLeft))
