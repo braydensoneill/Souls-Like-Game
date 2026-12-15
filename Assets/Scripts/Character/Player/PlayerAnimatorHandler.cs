@@ -21,6 +21,7 @@ namespace BON
         [Min(0)] [SerializeField] private float _locomotionDampTime = 0.08f;
         [Min(0.01f)] [SerializeField] private float _crouchBlendTime = 0.18f;
         private int _crouchLayer = -1;
+        private int _dualReadyLayer = -1;
         private int _crouchUpperLayer = -1;
         private static readonly int CrouchStride = Animator.StringToHash("CrouchStride");
         private static readonly int CrouchAmount = Animator.StringToHash("CrouchAmount");
@@ -72,6 +73,8 @@ namespace BON
         private BlockingHand _shieldHand;
         public bool IsShieldGuard => _shieldHand != BlockingHand.None;
         private bool _mirroredGuard;
+        private float _supportedGripWeight;
+        private int _gripReactionFrame = -2;
 
         [Header("Shield Guard Placement")]
         [Tooltip("Shield centre height above the body centre. Follows crouching and gait bob. " +
@@ -132,7 +135,9 @@ namespace BON
         private Transform _leftFoot;
         private Transform _rightFoot;
 
-        // Spine chain bent by the landing stumble, with each bone's share of the total angle
+        private bool _spearGuard, _spearCharge;
+        private float _supportWeight;
+        // Spine chain for the landing stumble.
         private readonly List<Transform> _stumbleBones = new List<Transform>();
         private readonly List<float> _stumbleBoneWeights = new List<float>();
 
@@ -162,6 +167,7 @@ namespace BON
             _jumpOverrideLayer = animator.GetLayerIndex("Override");
             _chargeLayer = animator.GetLayerIndex("Heavy Charge");
             _crouchLayer = animator.GetLayerIndex("Crouch Locomotion");
+            _dualReadyLayer = animator.GetLayerIndex("Dual Ready Stance");
             _relaxedLayer = animator.GetLayerIndex("Relaxed Locomotion");
             _crouchUpperLayer = animator.GetLayerIndex("Crouch Upper Body");
             _guardRightLayer = animator.GetLayerIndex("Guard Right");
@@ -213,12 +219,14 @@ namespace BON
 
         private void OnDisable()
         {
+            _supportWeight = 0f;
             if (playerManager != null) playerManager.isParrying = false;
             _standingJump = _standingLanding = false;
             if (animator != null) SetJumpArmWeight(0f);
             ClearAttackCharge();
             ClearGuardPresentation();
             if (animator != null && _crouchLayer >= 0) animator.SetLayerWeight(_crouchLayer, 0f);
+            if (animator != null && _dualReadyLayer >= 0) animator.SetLayerWeight(_dualReadyLayer, 0f);
             if (animator != null && _crouchUpperLayer >= 0) animator.SetLayerWeight(_crouchUpperLayer, 0f);
         }
 
@@ -229,8 +237,18 @@ namespace BON
             {
                 ApplyCrouchTwist();
                 ApplySheathedElbowBend();
-                PlaceGuardShield(true);
-                PlaceGuardShield(false);
+                if (playerInventory.HasSpear) AlignSupportHand();
+                else _supportWeight = 0f;
+                if (playerInventory.IsDualWielding)
+                {
+                    PlaceCrossGuard(true);
+                    PlaceCrossGuard(false);
+                }
+                else
+                {
+                    PlaceGuardShield(true);
+                    PlaceGuardShield(false);
+                }
             }
 
             if (_stumbleBones.Count == 0 || !animator.enabled)
@@ -249,6 +267,38 @@ namespace BON
             }
         }
 
+        // Retargeting changes arm length. Aim the prop toward the support hand
+        // and close the remaining gap without moving the animated shoulders.
+        private void AlignSupportHand()
+        {
+            float previousWeight = _supportWeight;
+            _supportWeight = 0f;
+            if (!_leftHand || !_weaponSlots || !_weaponSlots.leftHandSlot || playerStats.isDead || playerManager.isAirborne) return;
+            var prop = _weaponSlots.rightHandDamageCollider;
+            if (!prop || !prop.gameObject.activeInHierarchy) return;
+            Transform palm = _weaponSlots.leftHandSlot.GetMount(false);
+            Vector3 offset = palm.position - _leftHand.position;
+            Vector3 axis = palm.position - prop.transform.position;
+            if (axis.sqrMagnitude < .01f) return;
+            // A distance-only release opens the grip at the peak of a flinch.
+            // Release only for equipment reaches and unrelated full-body states.
+            bool action = animator.GetBool("isInteracting");
+            var state = animator.IsInTransition(_jumpOverrideLayer) ? animator.GetNextAnimatorStateInfo(_jumpOverrideLayer)
+                : animator.GetCurrentAnimatorStateInfo(_jumpOverrideLayer);
+            if (action && !playerAttacker.IsAttacking && !state.IsName("Override.SP_Flinch") && !state.IsName("Override.SP_Parry")) return;
+            float targetWeight = action ? 1f : 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.58f, .86f, axis.magnitude));
+            _supportWeight = Mathf.MoveTowards(previousWeight, targetWeight, Time.deltaTime / .12f);
+            float weight = Mathf.SmoothStep(0f, 1f, _supportWeight);
+            if (weight <= .001f) return;
+            Transform main = animator.GetBoneTransform(HumanBodyBones.RightHand);
+            Quaternion align = Quaternion.FromToRotation(prop.transform.up, axis);
+            main.rotation = Quaternion.Slerp(Quaternion.identity, align, weight * .85f) * main.rotation;
+            float spacing = Mathf.Clamp(axis.magnitude, .28f, .46f);
+            Vector3 target = prop.transform.position + prop.transform.up * spacing - offset;
+            BlendGuardArm(_leftUpperArm, _leftForearm, _leftHand, target,
+                -playerManager.transform.right - Vector3.up, _leftHand.rotation, weight);
+        }
+
         private void ApplySheathedElbowBend()
         {
             if (_relaxedLayer < 0 || !_leftUpperArm || !_leftForearm || !_leftHand ||
@@ -263,6 +313,29 @@ namespace BON
             Vector3 axis = Vector3.Cross(_leftForearm.position - _leftUpperArm.position, _leftHand.position - _leftForearm.position);
             if (axis.sqrMagnitude > 1e-8f)
                 _leftForearm.rotation = Quaternion.AngleAxis(SheathedElbowBend * weight, axis.normalized) * _leftForearm.rotation;
+        }
+
+        // Both Weapon holds animate the raise/lower. Aim their local +Y shafts
+        // diagonally inward, separated in depth so they meet without overlapping.
+        private void PlaceCrossGuard(bool isLeft)
+        {
+            int layer = isLeft ? _guardLeftLayer : _guardRightLayer;
+            if (layer < 0 || _weaponSlots == null) return;
+            float weight = animator.GetLayerWeight(layer);
+            if (weight <= 0.001f) return;
+            var weapon = isLeft ? _weaponSlots.leftHandDamageCollider : _weaponSlots.rightHandDamageCollider;
+            if (weapon == null || !weapon.gameObject.activeInHierarchy) return;
+            Transform upper = animator.GetBoneTransform(isLeft ? HumanBodyBones.LeftUpperArm : HumanBodyBones.RightUpperArm);
+            Transform lower = animator.GetBoneTransform(isLeft ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm);
+            Transform hand = animator.GetBoneTransform(isLeft ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
+            Transform root = playerManager.transform;
+            float side = isLeft ? -1f : 1f;
+            Vector3 outward = root.right * side;
+            Vector3 target = animator.bodyPosition + animator.humanScale *
+                (root.up * 0.34f + outward * 0.20f + root.forward * (0.42f + side * 0.035f));
+            Vector3 direction = root.up - outward * 0.85f + root.forward * 0.12f;
+            Quaternion rotation = Quaternion.FromToRotation(weapon.transform.up, direction) * hand.rotation;
+            BlendGuardArm(upper, lower, hand, target, outward - root.up, rotation, weight);
         }
 
         // The guard clip is arm-only, so walk/run/crouch lean and twist of the chest would
@@ -301,11 +374,18 @@ namespace BON
             // Shield faces carry their boss along +Z with planks along +Y.
             Quaternion shieldRotation = Quaternion.AngleAxis(-_shieldGuardBackTilt, right) * Quaternion.LookRotation(forward, up);
 
-            Quaternion upperFrom = upper.rotation, lowerFrom = lower.rotation, handFrom = hand.rotation;
             Quaternion handRotation = shieldRotation * Quaternion.Inverse(shield.rotation) * hand.rotation;
             Vector3 gripOffset = Quaternion.Inverse(hand.rotation) * (shield.position - hand.position);
             // Elbow drops down and out to the shield side.
-            SolveArm(upper, lower, hand, center - handRotation * gripOffset, right * side * 0.8f - up - forward * 0.2f);
+            BlendGuardArm(upper, lower, hand, center - handRotation * gripOffset,
+                right * side * 0.8f - up - forward * 0.2f, handRotation, weight);
+        }
+
+        private static void BlendGuardArm(Transform upper, Transform lower, Transform hand, Vector3 target,
+            Vector3 pole, Quaternion handRotation, float weight)
+        {
+            Quaternion upperFrom = upper.rotation, lowerFrom = lower.rotation, handFrom = hand.rotation;
+            SolveArm(upper, lower, hand, target, pole);
             hand.rotation = handRotation;
             if (weight >= 0.999f) return;
 
@@ -368,9 +448,10 @@ namespace BON
             bool mirrored = supportedGrip && hand == BlockingHand.Left;
             // Input refreshes every frame. Restart the hold only when changing grip.
             if (pose == BlockingHand.TwoHanded && _guardTwoHandLayer >= 0 &&
-                (_guardHand != pose || _mirroredGuard != mirrored))
+                (_guardHand != pose || _mirroredGuard != mirrored || _spearGuard != playerInventory.HasSpear))
             {
-                animator.Play(mirrored ? "Guard Two-Handed.Hold_Left" : "Guard Two-Handed.Hold", _guardTwoHandLayer, 0f);
+                _spearGuard = playerInventory.HasSpear;
+                animator.Play(_spearGuard ? "Guard Two-Handed.SP_Guard" : mirrored ? "Guard Two-Handed.Hold_Left" : "Guard Two-Handed.Hold", _guardTwoHandLayer, 0f);
             }
             _guardHand = pose;
             // Remember the supporting grip through the guard's fade-out.
@@ -380,9 +461,9 @@ namespace BON
                 : BlockingHand.None;
             if (hand != BlockingHand.None) ClearAttackCharge();
             if (hand == BlockingHand.Right || hand == BlockingHand.Both)
-                SelectGuardState(_guardRightLayer, rightShield ? "Guard Right.Shield" : "Guard Right.Weapon", ref _guardRightHash);
+                SelectGuardState(_guardRightLayer, playerInventory.IsDualWielding ? "Guard Right.DW_Guard" : rightShield ? "Guard Right.Shield" : "Guard Right.Weapon", ref _guardRightHash);
             if (hand == BlockingHand.Left || hand == BlockingHand.Both)
-                SelectGuardState(_guardLeftLayer, leftShield ? "Guard Left.Shield" : "Guard Left.Weapon", ref _guardLeftHash);
+                SelectGuardState(_guardLeftLayer, playerInventory.IsDualWielding ? "Guard Left.DW_Guard" : leftShield ? "Guard Left.Shield" : "Guard Left.Weapon", ref _guardLeftHash);
         }
 
         public bool CanBlockHit => playerManager.isBlocking && _guardHand != BlockingHand.None &&
@@ -392,8 +473,15 @@ namespace BON
         {
             if (_guardHand == BlockingHand.None) return;
             string state;
-            if (_guardHand == BlockingHand.TwoHanded)
+            if (playerInventory.IsDualWielding) state = "DW_Flinch";
+            else if (playerInventory.HasSpear) state = "SP_Flinch";
+            else if (_guardHand == BlockingHand.TwoHanded)
+            {
                 state = _mirroredGuard ? "BlockReact_Left" : "BlockReact";
+                // The full-body reaction takes over the arms, not the grip mount.
+                _supportedGripWeight = 1f;
+                _gripReactionFrame = Time.frameCount;
+            }
             else
             {
                 // The shield states use the one-handed reaction clip. Prefer the
@@ -430,6 +518,8 @@ namespace BON
         {
             _guardHand = BlockingHand.None;
             _shieldHand = BlockingHand.None;
+            _supportedGripWeight = 0f;
+            _gripReactionFrame = -2;
             SetGuardAngles(0f, 0f);
             if (animator == null) return;
             if (_guardRightLayer >= 0) animator.SetLayerWeight(_guardRightLayer, 0f);
@@ -439,24 +529,46 @@ namespace BON
 
         public void UpdateGuardPresentation(float delta)
         {
-            if (playerStats.isDead || playerManager.isAirborne || !animator.enabled || animator.GetBool("isInteracting"))
+            if (playerStats.isDead || playerManager.isAirborne || !animator.enabled)
             {
                 ClearGuardPresentation();
                 return;
             }
+            // Gameplay drops guard immediately. Let the outgoing visual layer fade
+            // beneath the action so the hands do not flash to idle on frame one.
+            if (animator.GetBool("isInteracting")) _guardHand = _shieldHand = BlockingHand.None;
             float blend = Mathf.Max(0f, delta) / Mathf.Max(0.01f, _guardBlendTime);
             BlendGuard(_guardRightLayer, _guardHand == BlockingHand.Right || _guardHand == BlockingHand.Both, blend);
             BlendGuard(_guardLeftLayer, _guardHand == BlockingHand.Left || _guardHand == BlockingHand.Both, blend);
             BlendGuard(_guardTwoHandLayer, _guardHand == BlockingHand.TwoHanded, blend);
-            float both = _guardTwoHandLayer >= 0 ? animator.GetLayerWeight(_guardTwoHandLayer) : 0f;
+            // Keep the same mount angle through impact and the return to a held
+            // guard. Releasing guard fades the angle only after the reaction.
+            _supportedGripWeight = IsSupportedFlinch() ? 1f : Mathf.MoveTowards(_supportedGripWeight,
+                _guardHand == BlockingHand.TwoHanded ? 1f : 0f, blend);
             float right = _guardRightLayer >= 0 ? animator.GetLayerWeight(_guardRightLayer) : 0f;
             float left = _guardLeftLayer >= 0 ? animator.GetLayerWeight(_guardLeftLayer) : 0f;
-            SetGuardAngles(right, left, both);
+            SetGuardAngles(right, left, _supportedGripWeight);
+        }
+
+        private bool IsSupportedFlinch()
+        {
+            if (_jumpOverrideLayer < 0 || _supportedGripWeight <= 0f) return false;
+            // CrossFadeInFixedTime is not visible to state queries until the next
+            // Animator evaluation, which can be after this frame's guard update.
+            if (Time.frameCount <= _gripReactionFrame + 1) return true;
+            string reaction = _mirroredGuard ? "Override.BlockReact_Left" : "Override.BlockReact";
+            if (animator.IsInTransition(_jumpOverrideLayer))
+            {
+                var next = animator.GetNextAnimatorStateInfo(_jumpOverrideLayer);
+                if (!next.IsName("Override.Empty")) return next.IsName(reaction);
+            }
+            return animator.GetCurrentAnimatorStateInfo(_jumpOverrideLayer).IsName(reaction);
         }
 
         private void SetGuardAngles(float right, float left, float supported = 0f)
         {
             if (_weaponSlots == null) return;
+            if (playerInventory.HasSpear || playerInventory.IsDualWielding) right = left = supported = 0f;
             Vector3 rightAngles = Vector3.up * (right * _guardWeaponAngle);
             Vector3 leftAngles = Vector3.down * (left * _guardWeaponAngle);
             if (_mirroredGuard) leftAngles += supported * _mirroredSupportedGuardRotation;
@@ -475,9 +587,13 @@ namespace BON
             if (_crouchLayer < 0) return;
             // Borrow crouch idle under the guard without changing the collider or movement speed.
             bool stationaryGuard = _guardHand != BlockingHand.None && localMovement.sqrMagnitude == 0f;
-            bool idleReady = localMovement.sqrMagnitude == 0f && _weaponSlots != null && _weaponSlots.OneHandReady;
+            bool mobileSwing = playerAttacker != null && playerAttacker.IsMobileAttack;
+            bool idleReady = localMovement.sqrMagnitude == 0f && (mobileSwing || (_weaponSlots != null && _weaponSlots.OneHandReady));
             float targetWeight = crouching || stationaryGuard ? 1f : idleReady ? .5f : 0f;
-            if (playerStats.isDead || playerManager.isAirborne || animator.GetBool("isInteracting")) targetWeight = 0f;
+            // The style flinches start at the ready stance, not the deep legacy guard.
+            if (stationaryGuard && !crouching && (playerInventory.IsDualWielding || playerInventory.HasSpear))
+                targetWeight = .5f;
+            if (playerStats.isDead || playerManager.isAirborne || (animator.GetBool("isInteracting") && !mobileSwing)) targetWeight = 0f;
             // One gait at a time: the gait parameters point straight at a single clip and
             // the leg twist (LateUpdate) turns its stride toward the real travel direction.
             float amount = Mathf.Clamp01(new Vector2(localMovement.x, localMovement.z).magnitude);
@@ -506,6 +622,11 @@ namespace BON
             float weight = Mathf.MoveTowards(animator.GetLayerWeight(_crouchLayer), targetWeight,
                 Mathf.Max(0f, delta) / Mathf.Max(0.01f, _crouchBlendTime));
             animator.SetLayerWeight(_crouchLayer, weight);
+            // Dual Wield Legs replaces the base ready pose through recovery. Restore
+            // its synchronized lower half only while that overlay owns the legs.
+            if (_dualReadyLayer >= 0)
+                animator.SetLayerWeight(_dualReadyLayer, playerAttacker != null && playerAttacker.HasDualLegOverlay
+                    ? Mathf.Min(weight, .5f) : 0f);
             if (_crouchUpperLayer >= 0)
             {
                 // Blend forward/backward directly; only speed can select idle.
@@ -556,10 +677,10 @@ namespace BON
 
         private bool CanPresentCharge => _chargeLayer >= 0 && _chargeClipLength > 0f &&
             _chargeWeapon != null && _chargeWeapon == playerInventory.rightWeapon &&
-            _chargeWeapon.isMeleeWeapon && !_chargeWeapon.isTwoHand && !_chargeWeapon.isShield &&
-            _chargeWeapon.heavyAttackHoldTime > 0f &&
+            _chargeWeapon.heavyAttackHoldTime > 0f && (_chargeWeapon.isSpear ||
+            (_chargeWeapon.isMeleeWeapon && !_chargeWeapon.isTwoHand && !_chargeWeapon.isShield &&
             _chargeWeapon.OH_Sword_Light_Attack_Right_01 == ChargeAnimationRules.PreviewSourceAttackName &&
-            _chargeWeapon.OH_Heavy_Attack_01 == ChargeAnimationRules.HeavyAttackName;
+            _chargeWeapon.OH_Heavy_Attack_01 == ChargeAnimationRules.HeavyAttackName));
 
         public bool IsChargingHeavyAttack => _chargeHeld && CanPresentCharge && animator.enabled &&
             !playerStats.isDead && !playerManager.isAirborne &&
@@ -587,8 +708,13 @@ namespace BON
             float target = 0f;
             if (IsChargingHeavyAttack)
             {
+                if (_spearCharge != _chargeWeapon.isSpear)
+                {
+                    _spearCharge = _chargeWeapon.isSpear;
+                    animator.Play(_spearCharge ? "Heavy Charge.SP_Charge" : "Heavy Charge.Anticipation", _chargeLayer, 0f);
+                }
                 _chargeSourceTime = ChargeAnimationRules.PoseSeconds(_chargeHeldSeconds, _chargeWeapon.heavyAttackHoldTime);
-                animator.SetFloat(ChargePoseTime, _chargeSourceTime / _chargeClipLength);
+                animator.SetFloat(ChargePoseTime, _spearCharge ? ChargeAnimationRules.Progress(_chargeHeldSeconds, _chargeWeapon.heavyAttackHoldTime) : _chargeSourceTime / _chargeClipLength);
                 target = 1f;
             }
             float blend = 1f - Mathf.Exp(-Mathf.Max(0f, delta) / Mathf.Max(0.01f, _chargeBlendTime));
@@ -611,7 +737,7 @@ namespace BON
         {
             if (playerManager != null) playerManager.isParrying = false;
             if (targetAnim != "Roll" && playerLocomotion != null) playerLocomotion.EndRollMotion();
-            if (isInteracting) ClearGuardPresentation();
+            if (isInteracting) _guardHand = _shieldHand = BlockingHand.None;
             if (targetAnim != "Land" && playerLocomotion != null)
                 playerLocomotion.InterruptLandingRecovery();
             ClearAttackCharge();
@@ -833,7 +959,7 @@ namespace BON
             }
             AnimatorStateInfo state = animator.IsInTransition(layer)
                 ? animator.GetNextAnimatorStateInfo(layer) : animator.GetCurrentAnimatorStateInfo(layer);
-            if (!state.IsName("Override.Parry_Parry_Left") && !state.IsName("Override.Parry_Parry_Right"))
+            if (!state.IsName("Override.Parry_Parry_Left") && !state.IsName("Override.Parry_Parry_Right") && !state.IsName("Override.SP_Parry"))
                 playerManager.isParrying = false;
         }
 

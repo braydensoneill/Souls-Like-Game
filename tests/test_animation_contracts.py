@@ -39,7 +39,7 @@ class AnimationContracts(unittest.TestCase):
         cls.blocks = dict(re.findall(r"^--- !u!\d+ &(-?\d+)\n(.*?)(?=^---|\Z)", cls.text, re.M | re.S))
         cls.tree = next(b for b in cls.blocks.values() if "m_Name: Blend Tree\n" in b)
         cls.states = [cls.blocks[i] for i in re.findall(r"m_State: \{fileID: (-?\d+)\}", cls.blocks["-142685527776795787"])]
-        cls.attacks = [s for s in cls.states if re.search(r"m_Name: .*_Attack_", s)]
+        cls.attacks = [s for s in cls.states if re.search(r"m_Name: (?:.*_Attack_|DW_(?:Right|Left)|SP_(?:Light_|Heavy))", s)]
         cls.meta = {re.search(r"^guid: (\w+)", p.read_text(), re.M)[1]: p for p in (ASSETS / "Data/Animations").rglob("*.meta") if re.search(r"^guid: (\w+)", p.read_text(), re.M)}
 
     def test_directional_tree_has_complete_circular_rings(self):
@@ -84,7 +84,7 @@ class AnimationContracts(unittest.TestCase):
         self.assertEqual(float(field(charged, 'm_CycleOffset')), .5)
 
     def test_speed_parameter_only_affects_reachable_melee_states(self):
-        self.assertEqual(len(self.attacks), 7)
+        self.assertEqual(len(self.attacks), 15)
         self.assertRegex(self.text, r"m_Name: AttackSpeed\n\s+m_Type: 1\n\s+m_DefaultFloat: 1")
         for state in self.states:
             if state in self.attacks:
@@ -165,13 +165,74 @@ class AnimationContracts(unittest.TestCase):
         layer = self.text.split('m_Name: Dual Wield Legs\n', 1)[1].split('m_Controller:', 1)[0]
         self.assertIn('m_SyncedLayerIndex: 0', layer)
         self.assertIn('m_DefaultWeight: 0', layer)
+        guid = re.search(r'm_Mask: \{fileID: 31900000, guid: (\w+)', layer)[1]
+        mask = Path(str(self.meta[guid])[:-5]).read_text()
+        channels = bytes.fromhex(re.search(r'm_Mask: ([0-9a-fA-F]+)', mask)[1])
+        # The synced locomotion layer must not overwrite the attacking spine or arms.
+        self.assertEqual(list(channels[::4]), [1, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0])
         state = re.search(r'm_State: \{fileID: (-?\d+)\}', layer)[1]
         self.assertEqual(field(layer, 'm_Motion'), field(self.blocks[state], 'm_Motion'))
         attacker = (ASSETS / 'Scripts/Character/Player/PlayerAttacker.cs').read_text()
         play = method(attacker, 'PlayAttack')
+        self.assertIn('playerLocomotion.EnterStrafeMode(faceCrosshair: !_dualSwing);', play)
         self.assertIn('if (!_dualSwing) playerLocomotion.StopForAttack();', play)
+        routing = (inputs / 'InputManager.cs').read_text()
+        self.assertIn('public bool input_LB { get; set; }', routing)
+        self.assertIn('(!dual && (input_RB || _rightTriggerHeld))', routing)
+        handler = (ASSETS / 'Scripts/Character/Player/PlayerAnimatorHandler.cs').read_text()
+        self.assertIn('PlaceCrossGuard(true);', method(handler, 'LateUpdate'))
+        self.assertIn('PlaceCrossGuard(false);', method(handler, 'LateUpdate'))
         self.assertLess(play.index('CrossFadeInFixedTime'), play.index('_nextDualLeft = !isLeft;'))
         self.assertIn('SetLayerWeight(_dualLegsLayer, 0f)', method(attacker, 'EndAttack'))
+        self.assertIn('_dualBlendOut = _dualSwing && _dualLegsLayer >= 0;', method(attacker, 'TrackAttack'))
+        self.assertIn('IsName("Override.Empty")', method(attacker, 'TickAttackState'))
+
+    def test_stationary_dual_swings_keep_unsheathed_idle_stance(self):
+        stance = self.layer('Dual Ready Stance')
+        names = re.findall(r'm_Name: ([^\n]+)', self.blocks['9100000'].split('m_AnimatorLayers:', 1)[1])
+        self.assertGreater(names.index('Dual Ready Stance'), names.index('Dual Wield Legs'))
+        self.assertEqual(int(field(stance, 'm_SyncedLayerIndex')), names.index('Crouch Locomotion'))
+        self.assertEqual(field(stance, 'm_DefaultWeight'), '0')
+        self.assertEqual(field(stance, 'm_Mask'), field(self.layer('Dual Wield Legs'), 'm_Mask'))
+        self.assertEqual(field(stance, 'm_Motion'), field(self.layer_default_state('Crouch Locomotion'), 'm_Motion'))
+        handler = (ASSETS / 'Scripts/Character/Player/PlayerAnimatorHandler.cs').read_text()
+        pose = method(handler, 'UpdateCrouchPresentation')
+        self.assertIn('localMovement.sqrMagnitude == 0f && (mobileSwing ||', pose)
+        self.assertIn('playerAttacker.HasDualLegOverlay', pose)
+        self.assertIn('Mathf.Min(weight, .5f)', pose)
+
+    def test_mobile_shoulder_turn_follows_swing_without_rotating_hips(self):
+        player = ASSETS / 'Scripts/Character/Player'
+        handler = (player / 'PlayerAnimatorHandler.cs').read_text()
+        attacker = (player / 'PlayerAttacker.cs').read_text()
+        self.assertNotIn('ApplyDualSwingTurn', handler)
+        self.assertIn('isLeftAttack ? "DW_Left" : "DW_Right"', attacker)
+        for side in ('Left', 'Right'):
+            for suffix in ('', '_02'):
+                path = ASSETS / f'Data/Animations/Humanoid/Styles/DW_{side}{suffix}.anim'
+                curves = path.read_text().split('  m_FloatCurves:')[1].split('  m_PPtrCurves:')[0]
+                for key in ('Spine Twist Left-Right', 'Chest Twist Left-Right', 'Left Arm Down-Up', 'Right Arm Down-Up', 'RootT.y'):
+                    curve = next(c for c in curves.split('    curve:')[1:] if f'attribute: {key}\n' in c)
+                    values = [float(v) for v in re.findall(r'\n\s+value: ([^\n]+)', curve)]
+                    self.assertTrue(all(math.isfinite(v) for v in values))
+                    self.assertAlmostEqual(values[0], values[-1], places=4)
+                    if key.startswith('Root'): self.assertEqual(max(values), min(values))
+                    else: self.assertGreater(max(values) - min(values), .01, (path, key))
+
+    def test_style_flinches_and_spear_items(self):
+        states = {field(s, 'm_Name'): s for s in self.states}
+        for name in ('DW_Flinch', 'SP_Flinch'):
+            self.assertEqual(field(states[name], 'm_Tag'), 'BlockReaction')
+            self.assertEqual(self.referenced_clip(states[name])[0].stem, name)
+        for tier in ('Wooden', 'Stone', 'Bronze', 'Iron', 'Steel', 'Elvish'):
+            folder = ASSETS / f'Data/Items/Weapons/Melee/{tier}_Spear'
+            data = (folder / f'Item_Weapon_Melee_{tier}_Spear.asset').read_text()
+            for flag in ('isSpear', 'isTwoHand', 'isMeleeWeapon'):
+                self.assertIn(f'{flag}: 1', data)
+            for clip in ('SP_Light_01','SP_Light_02','SP_Light_03','SP_Heavy'):
+                self.assertIn(clip, data)
+                self.assertIn(clip, states)
+            self.assertTrue((folder / f'Object_Weapon_Melee_{tier}_Spear.prefab').is_file())
 
     def test_attacks_stop_immediately_and_trim_only_safe_phases(self):
         attacker = (ASSETS / "Scripts/Character/Player/PlayerAttacker.cs").read_text()
@@ -195,8 +256,8 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn('PlayAttack(weapon.OH_Heavy_Attack_01, weapon, false, true)', attacker)
         motor = (ASSETS / "Scripts/Character/Player/PlayerLocomotion.cs").read_text()
         sprint = motor.split('private bool WantsSprint =>')[1].split(';')[0]
-        self.assertIn('!playerAttacker.IsAttacking', sprint)
-        speed = motor.split('private float GetGroundSpeed()')[1].split('public void EnterStrafeMode()')[0]
+        self.assertIn('!playerAttacker.AttackControlsMovement', sprint)
+        speed = method(motor, 'GetGroundSpeed')
         self.assertNotIn('BlockSpeedMultiplier', speed)
         self.assertIn('_walkSpeed * (amount / 0.5f)', speed)
         stop = motor.split('public void StopForAttack()')[1].split('public void HandleMovement')[0]
@@ -587,6 +648,18 @@ class AnimationContracts(unittest.TestCase):
             self.assertEqual(field(transition, "m_HasExitTime"), "1")
             self.assertEqual(field(transition, "m_DstState"), "{fileID: " + override["Empty"] + "}")
 
+    def test_supported_flinch_preserves_visual_grip_only(self):
+        handler = (ASSETS / 'Scripts/Character/Player/PlayerAnimatorHandler.cs').read_text()
+        reaction = method(handler, 'IsSupportedFlinch')
+        self.assertIn('_mirroredGuard ? "Override.BlockReact_Left" : "Override.BlockReact"', reaction)
+        self.assertNotIn('IsTag("BlockReaction")', reaction)  # Also used by shields and spears.
+        update = method(handler, 'UpdateGuardPresentation')
+        self.assertIn('_supportedGripWeight = IsSupportedFlinch() ? 1f', update)
+        self.assertIn('_gripReactionFrame = Time.frameCount;', method(handler, 'PlayBlockReaction'))
+        self.assertIn('SetGuardAngles(right, left, _supportedGripWeight)', update)
+        self.assertNotIn('playerManager.isBlocking =', update)
+        self.assertIn('_supportedGripWeight = 0f;', method(handler, 'ClearGuardPresentation'))
+
     def test_shield_guards_use_raised_pose_and_runtime_placement(self):
         for side in ("Left", "Right"):
             with self.subTest(side=side):
@@ -646,7 +719,7 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn('stationaryGuard = _guardHand != BlockingHand.None && localMovement.sqrMagnitude == 0f;', presentation)
         self.assertIn('crouching || stationaryGuard ? 1f : idleReady ? .5f : 0f', presentation)
         self.assertIn('_weaponSlots.OneHandReady', presentation)
-        self.assertIn('playerStats.isDead || playerManager.isAirborne || animator.GetBool("isInteracting")', presentation)
+        self.assertIn('playerStats.isDead || playerManager.isAirborne || (animator.GetBool("isInteracting") && !mobileSwing)', presentation)
         self.assertNotIn('SetCrouching(', presentation)
         self.assertNotIn('Stationary Guard', handler)
         layer = self.layer("Stationary Guard")
@@ -704,7 +777,7 @@ class AnimationContracts(unittest.TestCase):
         twist = method(handler, "ApplyCrouchTwist")
         self.assertIn("_crouchTwist * animator.GetLayerWeight(_crouchLayer)", twist)
         self.assertIn("_spineBone.rotation = Quaternion.Inverse(twist) * _spineBone.rotation;", twist)
-        self.assertIn('if (playerStats.isDead || playerManager.isAirborne || animator.GetBool("isInteracting")) targetWeight = 0f;', presentation)
+        self.assertIn('if (playerStats.isDead || playerManager.isAirborne || (animator.GetBool("isInteracting") && !mobileSwing)) targetWeight = 0f;', presentation)
 
     def test_loose_objects_never_support_block_or_push_the_player(self):
         tags = (ROOT / "ProjectSettings/TagManager.asset").read_text()
@@ -841,7 +914,7 @@ class AnimationContracts(unittest.TestCase):
         self.assertEqual(len(re.findall(r"guid: 10bf55ddc5b1f20408e7fa0a8e93ae40", tree)), 17)
         slots = (ASSETS / "Scripts/Character/Player/PlayerWeaponSlotManager.cs").read_text()
         self.assertIn('animator.GetLayerIndex("Two-Handed Locomotion")', slots)
-        self.assertIn("twoHanded && HasVisibleModel(right) && !relaxed ? 1f : 0f", slots)
+        self.assertIn("twoHanded && !playerInventory.HasSpear && HasVisibleModel(right) && !relaxed ? 1f : 0f", slots)
 
     def test_shield_sheaths_fill_upper_first_with_main_hand_priority(self):
         source = (ASSETS / "Scripts/Character/Player/PlayerWeaponSlotManager.cs").read_text()
@@ -887,12 +960,19 @@ class AnimationContracts(unittest.TestCase):
 
     def test_ready_arms_use_weapon_idles_not_guard_loops(self):
         states = re.findall(r"m_State: \{fileID: (-?\d+)\}", self.blocks["8100000000000400"])
-        self.assertEqual(len(states), 2)
+        self.assertEqual(len(states), 4)
         expected = {"Ready_OneHand": "OH_Idle_01", "Ready_TwoHand": "TH_Idle_01"}
         for sid in states:
             state = self.blocks[sid]
             name = re.search(r"m_Name: (\w+)", state)[1]
             with self.subTest(state=name):
+                if name in ('SP_Travel', 'DW_Travel'):
+                    tree = self.blocks[re.search(r'm_Motion: \{fileID: (-?\d+)', state)[1]]
+                    self.assertEqual(field(tree, 'm_BlendParameter'), 'TravelGait')
+                    parts = tree.split('m_Childs:', 1)[1].split('  - serializedVersion: 2')[1:]
+                    self.assertEqual([self.referenced_clip(c)[0].stem for c in parts],
+                                     [name[:3]+g for g in ('Idle','Walk','Run','Sprint')])
+                    continue
                 # The previous motions resolved to straight_sword_*_guard_idle_01.
                 # Cosmetic readiness must not blend into a blocking pose.
                 guid = re.search(r"m_Motion: \{fileID: 7400000, guid: (\w+)", state)[1]
@@ -936,11 +1016,17 @@ class AnimationContracts(unittest.TestCase):
     def test_equipment_states_reference_authored_nonlooping_reaches(self):
         for sm in ("8100000000000100", "8100000000000200"):
             states = re.findall(r"m_State: \{fileID: (-?\d+)\}", self.blocks[sm])
-            self.assertEqual(len(states), 3)
+            self.assertEqual(len(states), 7)
             for sid in states:
                 state = self.blocks[sid]
                 self.assertIn("m_StateMachineBehaviours: []", state)
                 motion, guid = re.search(r"m_Motion: \{fileID: (-?\d+), guid: (\w+)", state).groups()
+                if field(state, 'm_Name').startswith(('DW_', 'SP_')):
+                    path = Path(str(self.meta[guid])[:-5])
+                    self.assertEqual(path.stem, field(state, 'm_Name'))
+                    self.assertIn('m_LoopTime: 0', path.read_text())
+                    self.assertIn('m_Events: []', path.read_text())
+                    continue
                 meta = self.meta[guid].read_text()
                 clip = re.search(r"74: " + motion + r"\n\s+second: (\w+)", meta)[1]
                 self.assertIn("equip", clip)
@@ -1150,7 +1236,7 @@ class AnimationContracts(unittest.TestCase):
         weapon = source.split('private void HandleWeaponInput(float _delta)')[1].split('private void HandleQuickSlotInput')[0]
         self.assertIn('bool blockPressed = input_LB && !_blockInputHeld;', weapon)
         self.assertIn('_blockInputHeld = input_LB;', weapon)
-        cancel = weapon.split('if (blockPressed && block != BlockingHand.None)')[1].split('if (!input_RB)')[0]
+        cancel = weapon.split('if (blockPressed && block != BlockingHand.None && !dual)')[1].split('if (!input_RB)')[0]
         self.assertIn('ResetAttackInput(input_RB);', cancel)
         self.assertIn('playerAttacker.ClearBufferedAttack();', cancel)
         self.assertLess(weapon.index('if (blockPressed'), weapon.index('bool attackReleased'))
@@ -1161,7 +1247,16 @@ class AnimationContracts(unittest.TestCase):
         disable = source.split('private void OnDisable()')[1].split('public void TickInput')[0]
         self.assertIn('_blockInputHeld = false;', disable)
 
-    def test_guarded_attack_press_is_a_consumed_parry_exception(self):
+    def test_dual_guard_keeps_normal_attack_buffer_and_cannot_parry(self):
+        weapon = method((ASSETS / 'Scripts/Input/InputManager.cs').read_text(), 'HandleWeaponInput')
+        self.assertIn('bool parryRequested = !dual &&', weapon)
+        dual = weapon.split('if (dual)')[1].split('if (block != BlockingHand.None &&')[0]
+        self.assertLess(dual.index('QueueDualAttack();'), dual.index('HandleBufferedAttack();'))
+        self.assertNotIn('ClearBufferedAttack()', dual)
+        attacker = (ASSETS / 'Scripts/Character/Player/PlayerAttacker.cs').read_text()
+        self.assertIn('if (playerInventory.IsDualWielding ||', method(attacker, 'TryParryFromGuard'))
+
+    def test_non_dual_guarded_attack_press_is_a_consumed_parry_exception(self):
         source = (ASSETS / "Scripts/Input/InputManager.cs").read_text()
         weapon = source.split('private void HandleWeaponInput(float _delta)')[1].split('private void HandleQuickSlotInput')[0]
         self.assertIn('attackHeld && !_attackInputHeld && !blockPressed && block != BlockingHand.None', weapon)

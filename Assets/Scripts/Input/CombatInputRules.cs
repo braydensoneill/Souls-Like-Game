@@ -21,7 +21,7 @@ namespace BON
 
         public static BlockingHand ResolveBlock(HandEquipment right, HandEquipment left, bool blockHeld)
         {
-            if (!blockHeld || IsDualWielding(right, left)) return BlockingHand.None;
+            if (!blockHeld) return BlockingHand.None;
             if (right == HandEquipment.Shield && left == HandEquipment.Shield) return BlockingHand.Both;
             if (right == HandEquipment.Shield) return BlockingHand.Right;
             if (left == HandEquipment.Shield) return BlockingHand.Left;

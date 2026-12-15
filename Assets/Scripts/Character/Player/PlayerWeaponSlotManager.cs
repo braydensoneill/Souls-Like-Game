@@ -237,6 +237,8 @@ namespace BON
             animator.SetFloat("TravelGait", gait);
 
             int readyHash = Animator.StringToHash(twoHanded ? "Ready Arms.Ready_TwoHand" : "Ready Arms.Ready_OneHand");
+            bool styleTravel = playerInventory.HasSpear || playerInventory.IsDualWielding;
+            if (styleTravel) readyHash = Animator.StringToHash(playerInventory.HasSpear ? "Ready Arms.SP_Travel" : "Ready Arms.DW_Travel");
             if (_readyPoseHash != readyHash)
             {
                 animator.CrossFadeInFixedTime(readyHash, _armPostureBlendTime, _readyArmsLayer);
@@ -245,13 +247,14 @@ namespace BON
 
             float blend = immediate ? 1f : 1f - Mathf.Exp(-Time.deltaTime / _armPostureBlendTime);
             float readyWeight = relaxed || !armed ? 0f : 1f - Mathf.SmoothStep(0f, 1f, gait / 0.5f);
+            if (styleTravel && !relaxed) readyWeight = 1f;
             animator.SetLayerWeight(_relaxedLocomotionLayer, Mathf.Lerp(animator.GetLayerWeight(_relaxedLocomotionLayer), relaxed ? 1f : 0f, blend));
             animator.SetLayerWeight(_readyArmsLayer, Mathf.Lerp(animator.GetLayerWeight(_readyArmsLayer), readyWeight, blend));
             // Drawn two-handed weapons walk, run and sprint with both hands on the grip.
             // The layer is synced to the base gait, so blending it never resets footfalls.
             if (_twoHandedLocomotionLayer >= 0)
             {
-                float twoHandWeight = twoHanded && HasVisibleModel(right) && !relaxed ? 1f : 0f;
+                float twoHandWeight = twoHanded && !playerInventory.HasSpear && HasVisibleModel(right) && !relaxed ? 1f : 0f;
                 animator.SetLayerWeight(_twoHandedLocomotionLayer,
                     Mathf.Lerp(animator.GetLayerWeight(_twoHandedLocomotionLayer), twoHandWeight, blend));
             }
@@ -294,8 +297,9 @@ namespace BON
             }
             else if (actionOwnsArm)
             {
-                // Immediate hand priority: no cosmetic delay before raising a shield or swinging.
-                StopEquipmentLayer(arm);
+                // Request already transferred the item. Fade only the interrupted
+                // reach beneath Override instead of snapping the hand to idle.
+                if (request == EquipmentTransitionRequest.Cancel) arm.FadingOut = true;
             }
             else if (request == EquipmentTransitionRequest.Cancel)
             {
@@ -307,6 +311,8 @@ namespace BON
                 arm.FadingOut = false;
                 string state = twoHanded ? "Equip_TwoHand" :
                     weapon.isHeavy || weapon.isShield || weapon.isBow ? "Equip_Back" : "Equip_Hip";
+                if (playerInventory.HasSpear || playerInventory.IsDualWielding)
+                    state = (playerInventory.HasSpear ? "SP_" : "DW_") + (_isSheathed ? "Sheathe" : "Draw");
                 arm.StateHash = Animator.StringToHash((isLeft ? "Equipment Left." : "Equipment Right.") + state);
                 arm.StartFrame = Time.frameCount;
                 if (arm.Layer < 0 || !animator.HasState(arm.Layer, arm.StateHash))

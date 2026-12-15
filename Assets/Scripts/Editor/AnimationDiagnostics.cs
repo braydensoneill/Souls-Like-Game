@@ -53,19 +53,26 @@ namespace BON.Editor
                 check(tree.children.Length == 18, "Expected idle, eight walk, eight run and sprint motions.");
                 foreach (var child in tree.children)
                 {
-                    var clip = child.motion as AnimationClip;
-                    check(clip != null, "Missing locomotion clip at " + child.position);
-                    if (clip == null) continue;
+                    var motions = child.motion is BlendTree gait ? gait.children : new[] { child };
+                    check(motions.Length > 0, "Empty locomotion tree at " + child.position);
+                    foreach (var motion in motions) ValidateGait(motion, child.position);
+                }
+
+                void ValidateGait(ChildMotion motion, Vector2 position)
+                {
+                    var clip = motion.motion as AnimationClip;
+                    check(clip != null, "Missing locomotion clip at " + position);
+                    if (clip == null) return;
                     check(clip.isHumanMotion, clip.name + " is not a humanoid clip.");
                     check(clip.isLooping, clip.name + " does not loop.");
-                    float radius = child.position.magnitude;
+                    float radius = position.magnitude;
                     check(new[] { 0f, 0.5f, 1f, 2f }.Any(r => Mathf.Abs(radius - r) < 0.001f),
                         clip.name + " is outside the walk/run speed bands.");
                     Vector3 velocity = clip.averageSpeed;
-                    Vector2 travel = new Vector2(velocity.x, velocity.z);
+                    Vector2 travel = new Vector2(motion.mirror ? -velocity.x : velocity.x, velocity.z);
                     if (travel.magnitude > 0.1f && radius > 0.1f &&
-                        Vector2.Angle(travel, child.position) > 20f)
-                        Debug.LogWarning($"Animation audit: {clip.name} root travel {travel} disagrees with blend position {child.position}. Preview its facing/import orientation.", clip);
+                        Vector2.Angle(travel, position) > 20f)
+                        Debug.LogWarning($"Animation audit: {clip.name} root travel {travel} disagrees with blend position {position}. Preview its facing/import orientation.", clip);
                 }
             }
 
@@ -75,7 +82,8 @@ namespace BON.Editor
             foreach (var entry in actions)
             {
                 var state = entry.state;
-                if (!state.name.Contains("_Attack_")) continue;
+                if (!state.name.Contains("_Attack_") && !state.name.StartsWith("DW_Right") && !state.name.StartsWith("DW_Left") &&
+                    !state.name.StartsWith("SP_Light_") && state.name != "SP_Heavy") continue;
                 check(state.speedParameterActive && state.speedParameter == "AttackSpeed", state.name + " lacks attack-local speed control.");
                 var clip = state.motion as AnimationClip;
                 check(clip != null, state.name + " has no clip.");
@@ -160,6 +168,12 @@ namespace BON.Editor
                     var preview = entry.state.motion as AnimationClip;
                     check(preview != null && AnimationUtility.GetAnimationEvents(preview).Length == 0,
                         "Charge preview must never fire damage/stamina/combo events.");
+                    if (entry.state.name == "SP_Charge")
+                    {
+                        check(preview != null && preview.name == "SP_Charge" && preview.isHumanMotion && entry.state.timeParameterActive,
+                            "Spear anticipation requires a timed Humanoid pose.");
+                        continue;
+                    }
                     check(preview != null && preview.name == ChargeAnimationRules.PreviewClipName,
                         "Charge preview must use the light attack anticipation, not the heavy wind-up.");
                     if (preview != null)

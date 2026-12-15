@@ -50,12 +50,7 @@ namespace BON
         public bool input_LT;
         public bool input_RB;
         public bool input_RBHold;
-        private bool _guardHeld;
-        public bool input_LB
-        {
-            get => _guardHeld && !playerInventory.IsDualWielding;
-            set => _guardHeld = value;
-        }
+        public bool input_LB { get; set; }
         public bool input_CriticalAttack;
         public bool input_Jump;
         public bool input_Crouch;
@@ -266,8 +261,8 @@ namespace BON
             // Held state is separate from the RT/LT press flags cleared in LateUpdate.
             // This covers charging melee, drawing/aiming bows, casters and shield holds.
             bool dual = playerInventory.IsDualWielding;
-            playerLocomotion.SetCombatInputHeld(input_RB || input_LB ||
-                _rightTriggerHeld || (_leftTriggerHeld && !dual) || _criticalAttackHeld);
+            playerLocomotion.SetCombatInputHeld(input_LB || _leftTriggerHeld || _criticalAttackHeld ||
+                (!dual && (input_RB || _rightTriggerHeld)));
 
             WeaponItem right = playerInventory.rightWeapon;
             WeaponItem left = playerInventory.leftWeapon;
@@ -281,7 +276,7 @@ namespace BON
                 playerAttacker.ClearBufferedAttack();
             }
             BlockingHand block = CombatInputRules.ResolveBlock(rightKind, leftKind, input_LB);
-            if (blockPressed && block != BlockingHand.None)
+            if (blockPressed && block != BlockingHand.None && !dual)
             {
                 // A new guard press wins over charge/release in the same frame.
                 // Require attack to be released before it can charge again, even
@@ -292,7 +287,7 @@ namespace BON
             if (!input_RB) _discardAttackUntilRelease = false;
             bool attackHeld = input_RB && !_discardAttackUntilRelease;
             bool attackReleased = _attackInputHeld && !input_RB;
-            bool parryRequested = attackHeld && !_attackInputHeld && !blockPressed && block != BlockingHand.None;
+            bool parryRequested = !dual && attackHeld && !_attackInputHeld && !blockPressed && block != BlockingHand.None;
             // Full-body attacks/parries need standing clearance; don't queue them
             // under a low ceiling or replay a suppressed charge on release.
             if ((attackHeld || attackReleased || parryRequested) && !playerLocomotion.TryStandForAction())
@@ -329,15 +324,9 @@ namespace BON
                 return;
             }
 
-            if (block != BlockingHand.None && !attackHeld && !attackReleased)
-            {
-                playerAttacker.ClearBufferedAttack();
-                playerAnimatorHandler.ClearAttackCharge();
-                return;
-            }
-
             if (dual)
             {
+                // Holding cross-block must not clear the next buffered swing.
                 // Consume on press. Holding or releasing cannot add a second swing.
                 if (attackHeld)
                 {
@@ -345,6 +334,13 @@ namespace BON
                     playerAttacker.QueueDualAttack();
                 }
                 playerAttacker.HandleBufferedAttack();
+                return;
+            }
+
+            if (block != BlockingHand.None && !attackHeld && !attackReleased)
+            {
+                playerAttacker.ClearBufferedAttack();
+                playerAnimatorHandler.ClearAttackCharge();
                 return;
             }
 

@@ -92,6 +92,7 @@ namespace BON
             return weapon.isMeleeWeapon ? HandEquipment.OneHanded : HandEquipment.Other;
         }
 
+        public bool HasSpear => rightWeapon != null && rightWeapon.isSpear;
         public bool IsDualWielding => CombatInputRules.IsDualWielding(
             GetHandEquipment(rightWeapon), GetHandEquipment(leftWeapon));
 

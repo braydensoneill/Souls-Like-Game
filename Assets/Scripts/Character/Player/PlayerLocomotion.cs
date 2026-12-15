@@ -360,7 +360,7 @@ namespace BON
             return Vector3.ClampMagnitude(forward * inputManager.vertical + right * inputManager.horizontal, 1f);
         }
 
-        private bool WantsSprint => !IsCrouching && !_combatInputHeld && !playerAttacker.IsAttacking && !playerManager.isBlocking &&
+        private bool WantsSprint => !IsCrouching && !_combatInputHeld && !playerAttacker.AttackControlsMovement && !playerManager.isBlocking &&
             inputManager.flag_Sprint && inputManager.moveAmount > 0.5f;
 
         private float GetGroundSpeed()
@@ -373,12 +373,11 @@ namespace BON
             return speed;
         }
 
-        // Turns the player toward the crosshair and switches to camera-relative movement for _strafeDuration.
-        // Called when the player attacks or casts a spell; repeated calls refresh the timer.
-        public void EnterStrafeMode()
+        // Keep gear drawn during mobile swings without snapping a sprint to the camera.
+        public void EnterStrafeMode(bool faceCrosshair = true)
         {
             _strafeUntil = Time.time + _strafeDuration;
-            FaceCrosshair();
+            if (faceCrosshair) FaceCrosshair();
         }
 
         private void FaceCrosshair()

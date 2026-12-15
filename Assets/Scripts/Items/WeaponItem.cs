@@ -16,6 +16,7 @@ namespace BON
         public bool isShield;
         public bool isOffHand;
         public bool isTwoHand;
+        public bool isSpear;
         public float heavyAttackHoldTime;
 
         [Header("Damage")]
@@ -35,6 +36,8 @@ namespace BON
         public string OH_Heavy_Attack_01;
         public string TH_Sword_Light_Attack_01;
         public string TH_Sword_Light_Attack_02;
+        public string TH_Sword_Light_Attack_03;
+        public string TH_Heavy_Attack_01;
 
         [Header("Weapon Art")]
         public string weapon_art;

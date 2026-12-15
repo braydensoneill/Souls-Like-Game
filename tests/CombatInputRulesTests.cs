@@ -11,7 +11,7 @@ public static class CombatInputRulesTests
             (HandEquipment.Empty, HandEquipment.OneHanded, BlockingHand.Left),
             (HandEquipment.OneHanded, HandEquipment.Shield, BlockingHand.Left),
             (HandEquipment.Shield, HandEquipment.OneHanded, BlockingHand.Right),
-            (HandEquipment.OneHanded, HandEquipment.OneHanded, BlockingHand.None),
+            (HandEquipment.OneHanded, HandEquipment.OneHanded, BlockingHand.Both),
             (HandEquipment.Empty, HandEquipment.Empty, BlockingHand.Both),
             (HandEquipment.TwoHanded, HandEquipment.Empty, BlockingHand.TwoHanded),
             (HandEquipment.Empty, HandEquipment.TwoHanded, BlockingHand.TwoHanded),

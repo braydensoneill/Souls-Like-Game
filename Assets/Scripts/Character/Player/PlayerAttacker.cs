@@ -61,7 +61,10 @@ namespace BON
         private bool _nextDualLeft;
         private bool _dualSwing;
         private int _dualLegsLayer;
+        private bool _dualBlendOut;
+        public bool HasDualLegOverlay => _dualLegsLayer >= 0 && (_dualBlendOut || IsMobileAttack);
         public bool IsMobileAttack => _dualSwing && IsAttacking;
+        private bool _secondDualPair;
         public bool AttackControlsMovement => !_dualSwing && IsAttacking;
         private WeaponItem _comboWeapon;
         private bool _comboIsLeft;
@@ -115,6 +118,9 @@ namespace BON
 
         public void TickAttackState()
         {
+            if (_dualBlendOut && (!_animator.IsInTransition(_overrideLayerIndex) ||
+                !_animator.GetNextAnimatorStateInfo(_overrideLayerIndex).IsName("Override.Empty")))
+                ClearDualBlend();
             RefreshDualPair();
             TrackAttack();
         }
@@ -128,6 +134,7 @@ namespace BON
             _dualRight = right;
             _dualLeft = left;
             _nextDualLeft = false;
+            _secondDualPair = false;
             ClearBufferedAttack();
         }
 
@@ -156,9 +163,9 @@ namespace BON
             float chargedStart = playerAnimatorHandler.PrepareChargeRelease(weapon, stateName, _attackBlendIn);
             EndAttack();
             _bufferedAttackAt = float.NegativeInfinity;
-            playerLocomotion.EnterStrafeMode();
             // Latch movement ownership for this swing, even if equipment changes.
             _dualSwing = playerInventory.IsDualWielding;
+            playerLocomotion.EnterStrafeMode(faceCrosshair: !_dualSwing);
             if (!_dualSwing) playerLocomotion.StopForAttack();
             // This blend duration is seconds, independent of the outgoing clip length.
             _animator.SetBool("isInteracting", true);
@@ -198,6 +205,7 @@ namespace BON
             if (_dualSwing)
             {
                 _nextDualLeft = !isLeft;
+                if (isLeft) _secondDualPair = !_secondDualPair;
                 if (_dualLegsLayer >= 0) _animator.SetLayerWeight(_dualLegsLayer, 1f);
             }
 
@@ -247,10 +255,13 @@ namespace BON
         public void EndAttack()
         {
             if (_phase == AttackPhase.None)
+            {
+                ClearDualBlend();
                 return;
+            }
 
             _phase = AttackPhase.None;
-            if (_dualSwing && _dualLegsLayer >= 0) _animator.SetLayerWeight(_dualLegsLayer, 0f);
+            if (_dualSwing && !_dualBlendOut && _dualLegsLayer >= 0) _animator.SetLayerWeight(_dualLegsLayer, 0f);
             _dualSwing = false;
             _animator.SetFloat(AttackSpeed, 1f);
             _animator.SetBool("canDoCombo", false);
@@ -284,7 +295,19 @@ namespace BON
             float recovery = Mathf.Max(MoveCancelDelay,
                 _isHeavyAttack ? _heavyRecoveryDuration : _recoveryDuration);
             if (CanDodgeCancel && !HasBufferedAttack && Time.time - _recoveryStartedAt >= recovery)
+            {
+                // EndAttack releases gameplay immediately, but the outgoing clip
+                // still poses the hips until its fade to Empty finishes.
+                _dualBlendOut = _dualSwing && _dualLegsLayer >= 0;
                 playerAnimatorHandler.PlayTargetAnimation("Empty", false, true, RecoveryBlendOut);
+            }
+        }
+
+        private void ClearDualBlend()
+        {
+            if (!_dualBlendOut) return;
+            _dualBlendOut = false;
+            _animator.SetLayerWeight(_dualLegsLayer, 0f);
         }
 
         private void OnDisable()
@@ -363,7 +386,7 @@ namespace BON
                     _comboAttack = weapon.TH_Sword_Light_Attack_02;
 
                 else if (lastAttack == weapon.TH_Sword_Light_Attack_02)
-                    _comboAttack = weapon.TH_Sword_Light_Attack_01;
+                    _comboAttack = weapon.isSpear ? weapon.TH_Sword_Light_Attack_03 : weapon.TH_Sword_Light_Attack_01;
 
                 else if (lastAttack == weapon.OH_Sword_Light_Attack_Right_02 && !isLeftAttack)
                     _comboAttack = weapon.OH_Sword_Light_Attack_Right_01;
@@ -379,6 +402,13 @@ namespace BON
         public void HandleLightAttack(WeaponItem weapon, bool isLeftAttack = false)
         {
             playerWeaponSlotManager.attackingWeapon = weapon;
+
+            if (playerInventory.IsDualWielding)
+            {
+                string side = isLeftAttack ? "DW_Left" : "DW_Right";
+                PlayAttack(_secondDualPair ? side + "_02" : side, weapon, isLeftAttack);
+                return;
+            }
 
             if (weapon.isTwoHand)
             {
@@ -407,7 +437,7 @@ namespace BON
 
             if (weapon.isTwoHand)
             {
-
+                PlayAttack(weapon.TH_Heavy_Attack_01, weapon, false, true);
             }
 
             else
@@ -502,7 +532,7 @@ namespace BON
             if (playerStats.isDead || playerManager.isAirborne) return;
             WeaponItem weapon = EquippedAttackWeapon(false);
             if (weapon == null) return;
-            if (CanChain(weapon, false))
+            if (CanChain(weapon, false) && !(weapon.isSpear && _isHeavyAttack))
             {
                 inputManager.flag_Combo = true;
                 HandleWeaponCombo(weapon, false);
@@ -518,7 +548,7 @@ namespace BON
                     return;
                 }
 
-                if (_isHeavyAttack && !weapon.isTwoHand && !string.IsNullOrEmpty(weapon.OH_Heavy_Attack_01))
+                if (_isHeavyAttack && !string.IsNullOrEmpty(weapon.isTwoHand ? weapon.TH_Heavy_Attack_01 : weapon.OH_Heavy_Attack_01))
                     HandleHeavyAttack(weapon);
 
                 else
@@ -618,13 +648,14 @@ namespace BON
         #region Defence Actions
         public bool TryParryFromGuard()
         {
-            if (playerStats.isDead || playerManager.isAirborne ||
+            if (playerInventory.IsDualWielding || playerStats.isDead || playerManager.isAirborne ||
                 !playerManager.isBlocking || _animator.GetBool("isInteracting")) return false;
 
             // Use the equipped hand, not the item's historical main/off-hand label.
             // Both-hand guards use the main hand; a sole off-hand guard uses the left.
             bool left = playerManager.isBlockingLeftHand && !playerManager.isBlockingRightHand && !playerManager.isBlockingTwoHand;
             string state = left ? "Parry_Parry_Left" : "Parry_Parry_Right";
+            if (playerInventory.HasSpear) state = "SP_Parry";
             if (_overrideLayerIndex < 0 || !_animator.HasState(_overrideLayerIndex, Animator.StringToHash("Override." + state)))
                 return false;
             if (!playerLocomotion.TryStandForAction()) return false;
