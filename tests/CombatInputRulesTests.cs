@@ -315,6 +315,11 @@ public static class CombatInputRulesTests
         Check(CrouchGaitRules.PlaybackSpeed(0f, 0f, 1.25f) == 1f, "Idle must play at normal speed.");
         Check(Math.Abs(CrouchGaitRules.PlaybackSpeed(0.75f, 0.5f, 1f) - 1.25f) < 0.0001f, "Partial input eases toward the matched rate.");
         Check(CrouchGaitRules.PlaybackSpeed(1.5f, 1f, 0f) == 1f, "Invalid authored speed must not divide by zero.");
-        Console.WriteLine("PASS: crouch gait selection, hysteresis, leg twist and speed matching.");
+        Check(CrouchGaitRules.UpperStride(0f, 0f) == 0f, "Still crouch keeps the idle torso.");
+        Check(CrouchGaitRules.UpperStride(0f, 1f) == 1f, "Pure strafe uses forward torso motion.");
+        Check(CrouchGaitRules.UpperStride(-.02f, .5f) == .5f, "Stick drift must not reverse a side step.");
+        Check(CrouchGaitRules.UpperStride(-.4f, .6f) == -.6f, "Back diagonals use backward torso motion.");
+        Check(CrouchGaitRules.UpperStride(.4f, .6f) == .6f, "Forward diagonals preserve stride intensity.");
+        Console.WriteLine("PASS: crouch gait selection, upper stride, hysteresis, leg twist and speed matching.");
     }
 }

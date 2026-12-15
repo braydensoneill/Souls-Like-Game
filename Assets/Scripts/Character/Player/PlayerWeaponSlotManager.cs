@@ -68,6 +68,10 @@ namespace BON
         private int _upperBodyLayer = -1;
 
         public bool IsSheathed => _isSheathed;
+        public bool OneHandReady => !_isSheathed && HasOneHandEquipment;
+        internal bool HasOneHandEquipment => playerInventory != null &&
+            (playerInventory.rightWeapon == null || !playerInventory.rightWeapon.isTwoHand) &&
+            (HasVisibleModel(playerInventory.rightWeapon) || HasVisibleModel(playerInventory.leftWeapon));
 
         private Animator animator;
         private PlayerAttacker playerAttacker;

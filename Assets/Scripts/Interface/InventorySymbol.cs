@@ -9,7 +9,7 @@ namespace BON
     {
         public enum Kind
         {
-            Circle, Coins, Weight, Sword, OneHand, TwoHands, Mana, Bow,
+            Circle, Coins, Weight, Sword, FilledHand, EmptyHand, Mana, Bow,
             Helmet, LeftShoulder, Amulet, RightShoulder, Chest, LeftHand, Legs, RightHand, Boots, MainHand, OffHand,
             Spellbook, Potion, Materials, Square2D, Cube3D, Heart, Shield, Arrow,
             ShortSword, LongSword, GreatSword, Axe, GreatAxe, Mace, GreatMace, Staff, Scroll
@@ -90,8 +90,22 @@ namespace BON
                         new Vector2(.82f, .385f), new Vector2(.76f, .435f), new Vector2(.24f, .435f));
                     Block(mesh, .45f, .27f, .10f, .05f); Block(mesh, .45f, .205f, .10f, .05f); Block(mesh, .45f, .14f, .10f, .05f);
                     Ellipse(mesh, .5f, .085f, .075f, .06f); break;
-                case Kind.OneHand: Hand(mesh, .14f, .04f, .91f); break;
-                case Kind.TwoHands: Hand(mesh, .01f, .17f, .58f); Hand(mesh, .51f, .17f, .58f); break;
+                case Kind.FilledHand:
+                case Kind.EmptyHand:
+                    // Keep the fingers and cuff legible even at inventory-row scale.
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float h = i == 1 ? .46f : i == 3 ? .28f : .39f;
+                        Block(mesh, .21f + i * .18f, .51f, .11f, h);
+                    }
+                    Stroke(mesh, .12f, .06f,.52f, .24f,.30f);
+                    Block(mesh, .31f,.01f,.45f,.08f);
+                    if (symbol == Kind.FilledHand)
+                        Polygon(mesh, new Vector2(.21f,.56f), new Vector2(.86f,.56f), new Vector2(.86f,.32f),
+                            new Vector2(.74f,.15f), new Vector2(.33f,.15f), new Vector2(.21f,.32f));
+                    else
+                        Stroke(mesh, .07f, .25f,.52f, .82f,.52f, .82f,.33f, .72f,.19f, .35f,.19f, .25f,.33f, .25f,.52f);
+                    break;
                 case Kind.Mana:
                     Polygon(mesh, new Vector2(.52f, .96f), new Vector2(.23f, .39f), new Vector2(.47f, .42f), new Vector2(.37f, .04f), new Vector2(.80f, .62f), new Vector2(.55f, .59f));
                     break;

@@ -326,25 +326,23 @@ namespace BON.Editor
                 check(Quaternion.Angle(cameraRotation, worldCamera.cameraTransform.rotation) < .01f, "preview input does not rotate the scene camera");
                 InputSystem.QueueDeltaStateEvent(pad.rightStick, Vector2.zero);
                 yield return null;
-                menu.ActivateItem(0);
-                check(menu.IsChoosingEquipmentSlot, "one-hand weapon opens inline slot targets");
-                check(menu.transform.Find("Equipment Hand Choice") == null, "no full-screen hand-choice dialog is created");
-                var targets = body.Find("Inline equipment slots");
-                check(targets.GetComponentInParent<RectMask2D>() == null && targets.parent == body, "inline targets can extend outside the clipped list");
-                check(targets.GetComponentsInChildren<Button>().Length == 2 && targets.GetComponentsInChildren<InventorySymbol>().Length == 2,
-                    "main/offhand choices use empty slot icons");
-                firstRow.OnPointerExit(new PointerEventData(EventSystem.current));
-                check(menu.IsChoosingEquipmentSlot && menu.DetailsVisible, "row remains selected while pointer crosses into the target slots");
-                var hand = targets.Find("Main-hand").GetComponent<Button>();
+                var targets = firstRow.transform.Find("Hands");
+                check(targets.GetComponentsInChildren<Button>().Length == 2 && body.Find("Inline equipment slots") == null,
+                    "one-hand rows expose both hand choices without a popup");
+                var hand = targets.Find("Right").GetComponent<Button>();
                 Canvas.ForceUpdateCanvases();
-                // Graphic.depth is finalized by the render cycle after activating this sibling overlay.
                 yield return null;
                 var targetCorners = new Vector3[4]; hand.GetComponent<RectTransform>().GetWorldCorners(targetCorners);
                 var pointer = new PointerEventData(EventSystem.current) { position = (targetCorners[0] + targetCorners[2]) * .5f };
                 var hits = new List<RaycastResult>(); EventSystem.current.RaycastAll(pointer, hits);
-                check(hits.Count > 0 && hits[0].gameObject == hand.gameObject, "target is clickable over the portrait");
+                check(hits.Count > 0 && hits[0].gameObject == hand.gameObject, "hand gutter is clickable inside the list mask");
+                targets.Find("Left").GetComponent<Button>().onClick.Invoke();
+                check(targets.Find("Left/Palm").GetComponent<InventorySymbol>().symbol == InventorySymbol.Kind.FilledHand &&
+                    targets.Find("Right/Palm").GetComponent<InventorySymbol>().symbol == InventorySymbol.Kind.EmptyHand &&
+                    inventory.rightWeapon == oldMain && inventory.leftWeapon == oldOff, "choosing a hand does not equip a stored item");
                 hand.onClick.Invoke();
-                check(inventory.rightWeapon == inventory.GetItems(InventoryCategory.Melee)[0].item, "main-hand choice equips selected item");
+                firstRow.GetComponent<Button>().onClick.Invoke();
+                check(inventory.rightWeapon == inventory.GetItems(InventoryCategory.Melee)[0].item, "one click equips to the selected hand");
                 yield return null;
                 yield return null;
                 check(model != GameObject.Find("Inventory preview stage").transform.Find("Equipped player"), "equipping refreshes portrait");
@@ -378,10 +376,11 @@ namespace BON.Editor
                 check(equippedGlow.GetComponent<Image>().color == ColourCodes.Interface.EquippedRow && glowFill.RightAlpha < 1 &&
                     equippedGlow.Find("Frame").gameObject.activeSelf, "equipped shading survives moving focus to another item");
                 equippedRow.GetComponent<Button>().onClick.Invoke();
-                check(inventory.rightWeapon.isUnarmed && !menu.IsChoosingEquipmentSlot, "clicking equipped main hand unequips");
+                check(inventory.rightWeapon.isUnarmed, "clicking equipped main hand unequips");
                 yield return null; yield return null;
                 menu.ActivateItem(0);
-                targets.Find("Off-hand").GetComponent<Button>().onClick.Invoke();
+                scroll.content.GetComponentsInChildren<InventoryGridCell>().First(row => row.index == 0)
+                    .transform.Find("Hands/Left").GetComponent<Button>().onClick.Invoke();
                 check(inventory.leftWeapon == inventory.GetItems(InventoryCategory.Melee)[0].item && inventory.rightWeapon.isUnarmed,
                     "offhand target equips in the chosen hand without duplicating a unique item");
                 yield return null; yield return null;
@@ -389,21 +388,13 @@ namespace BON.Editor
                 menu.ClearHighlight();
                 check(equippedRow.transform.Find("Equipped highlight").gameObject.activeSelf, "offhand equipment also keeps the highlight");
                 menu.ActivateItem(0);
-                check(inventory.leftWeapon.isUnarmed && !menu.IsChoosingEquipmentSlot, "clicking equipped offhand unequips");
-                yield return null; yield return null;
+                check(inventory.leftWeapon.isUnarmed, "clicking equipped offhand unequips");
+                menu.SwitchCategory(InventoryCategory.Range);
+                menu.SwitchCategory(InventoryCategory.Melee);
                 menu.ActivateItem(0);
-                InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.East));
+                check(inventory.leftWeapon == inventory.GetItems(InventoryCategory.Melee)[0].item, "hand selection survives category changes");
+                menu.ActivateItem(0);
                 yield return null; yield return null;
-                check(!menu.IsChoosingEquipmentSlot && manager.IsInterfaceOpen, "controller Back cancels inline choices without closing inventory");
-                InputSystem.QueueStateEvent(pad, new GamepadState()); yield return null;
-                menu.ActivateItem(0); scroll.SetRow(scroll.MaxRow);
-                yield return null; yield return null;
-                check(!menu.IsChoosingEquipmentSlot, "scrolling the source row away dismisses its targets");
-                scroll.SetRow(0); menu.ActivateItem(0); menu.SwitchCategory(InventoryCategory.Range);
-                check(!menu.IsChoosingEquipmentSlot, "category change dismisses targets");
-                menu.SwitchCategory(InventoryCategory.Melee); menu.ActivateItem(0); menu.Refresh();
-                yield return null; yield return null;
-                check(!menu.IsChoosingEquipmentSlot, "inventory refresh cannot leave recycled-row targets active");
                 menu.SetLoadoutMode(true);
                 var loadout = menu.GetComponentInChildren<InventoryLoadoutUI>();
                 check(loadout != null && !preview.gameObject.activeSelf, "2D loadout replaces only the right-side portrait");
@@ -416,8 +407,11 @@ namespace BON.Editor
                     "all eleven slot roles have distinct icon kinds");
                 WeaponItem twoHand = inventory.weaponsInventory.First(w => w.isTwoHand);
                 int twoHandIndex = inventory.GetItems(InventoryCategory.Melee).FindIndex(entry => entry.item == twoHand);
+                var both = scroll.content.GetComponentsInChildren<InventoryGridCell>().First(row => row.index == twoHandIndex).transform.Find("Hands");
+                check(both.GetComponentsInChildren<Button>().Length == 0 && both.GetComponentsInChildren<InventorySymbol>()
+                    .Count(icon => icon.symbol == InventorySymbol.Kind.FilledHand) == 2, "2H displays two fixed filled hands");
                 menu.ActivateItem(twoHandIndex); loadout.Refresh();
-                check(inventory.rightWeapon == twoHand && inventory.leftWeapon.isUnarmed && !menu.IsChoosingEquipmentSlot,
+                check(inventory.rightWeapon == twoHand && inventory.leftWeapon.isUnarmed,
                     "2H weapon equips immediately into its only valid slot");
                 check(loadout.OffHandLocked, "two-hand weapon greys and disables offhand slot");
                 menu.ClearHighlight();
@@ -574,6 +568,20 @@ namespace BON.Editor
                 check(movement.moveAmount == 0 && EventSystem.current.currentSelectedGameObject.GetComponent<InventoryGridCell>() != null,
                     "D-pad focuses an item without moving the player");
                 InputSystem.QueueStateEvent(pad, new GamepadState()); yield return null;
+                var priorRow = EventSystem.current.currentSelectedGameObject;
+                var prompt = body.Find("Inventory page/D-pad focus");
+                check(prompt.gameObject.activeInHierarchy && prompt.position.x > scroll.verticalScrollbar.transform.position.x,
+                    "controller focus prompt sits to the right of the scrollbar");
+                InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.DpadRight));
+                yield return null; yield return null;
+                check(EventSystem.current.currentSelectedGameObject == preview.gameObject && !menu.DetailsVisible &&
+                    prompt.Find("Left").GetComponent<Image>().color == ColourCodes.Interface.Accent, "right shows the model and prompts left");
+                InputSystem.QueueStateEvent(pad, new GamepadState()); yield return null;
+                InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.DpadLeft));
+                yield return null; yield return null;
+                check(EventSystem.current.currentSelectedGameObject == priorRow && menu.DetailsVisible &&
+                    prompt.Find("Right").GetComponent<Image>().color == ColourCodes.Interface.Accent, "left restores the selected inventory row");
+                InputSystem.QueueStateEvent(pad, new GamepadState()); yield return null;
                 EventSystem.current.SetSelectedGameObject(scroll.gameObject);
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.DownArrow));
                 yield return null; yield return null;
@@ -602,7 +610,6 @@ namespace BON.Editor
             {
                 if (pad != null) InputSystem.RemoveDevice(pad);
                 if (keyboard != null) InputSystem.RemoveDevice(keyboard);
-                manager.CancelEquipmentHandChoice();
                 inventory.weaponsInventory = oldWeapons;
                 inventory.itemsInventory = oldItems;
                 inventory.currentSpell = oldSpell;

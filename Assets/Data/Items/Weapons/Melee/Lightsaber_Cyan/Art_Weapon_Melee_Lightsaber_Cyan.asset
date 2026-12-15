@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Art_Weapon_Melee_Lightsaber_Cyan
   m_EditorClassIdentifier: 
   itemIcon: {fileID: 21300000, guid: 5531161df4f17574f82a2df298c14406, type: 3}
-  itemName: Lightsaber
+  itemName: Lightsaber (Cyan)
   inventoryCategory: 0
   isAmmunition: 0
   weight: 1

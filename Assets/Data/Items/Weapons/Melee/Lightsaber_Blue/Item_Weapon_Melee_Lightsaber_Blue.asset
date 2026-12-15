@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Item_Weapon_Melee_Lightsaber_Blue
   m_EditorClassIdentifier: 
   itemIcon: {fileID: 21300000, guid: b5968d68147c14d4e9e3df970d3bf5fc, type: 3}
-  itemName: Lightsaber
+  itemName: Lightsaber (Blue)
   inventoryCategory: 0
   isAmmunition: 0
   weight: 1

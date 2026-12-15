@@ -347,7 +347,9 @@ class AnimationContracts(unittest.TestCase):
 
     def test_held_combat_prevents_sprint_override(self):
         source = (ASSETS / "Scripts/Character/Player/PlayerLocomotion.cs").read_text()
-        strafe = re.search(r"\bisStrafing\s*=>\s*([^;]+);", source)[1]
+        strafe = re.search(r"\bCombatStance\s*=>\s*([^;]+);", source)[1]
+        self.assertNotIn("IsCrouching", strafe)
+        self.assertIn("isStrafing => IsCrouching || CombatStance", source)
         sprint = re.search(r"\bWantsSprint\s*=>\s*([^;]+);", source)[1]
         self.assertIn("_combatInputHeld", [term.strip() for term in strafe.split("||")])
         self.assertIn("!_combatInputHeld", [term.strip() for term in sprint.split("&&")])
@@ -403,16 +405,27 @@ class AnimationContracts(unittest.TestCase):
         tick = method(source, "TickInput")
         self.assertIn("UpdateCrouch(input_Crouch && !input_RB", tick)
         self.assertLess(tick.index("UpdateCrouch("), tick.index("HandleSprintInput("))
-        self.assertLess(tick.index("UpdateCrouch("), tick.index("HandleWeaponInput("))
+        # The menu-open branch handles suppressed input and returns before gameplay.
+        self.assertLess(tick.index("UpdateCrouch("), tick.rindex("HandleWeaponInput("))
 
-    def test_crouch_layer_is_full_body_opt_in_and_below_guards(self):
+    def test_crouch_layers_are_complementary_opt_in_and_below_guards(self):
         layer = self.layer("Crouch Locomotion")
-        for name, value in (("m_Mask", "{fileID: 0}"), ("m_BlendingMode", "0"),
-                            ("m_DefaultWeight", "0"), ("m_SyncedLayerIndex", "-1")):
-            self.assertEqual(field(layer, name), value)
+        upper = self.layer("Crouch Upper Body")
+        self.assertEqual(field(layer, "m_SyncedLayerIndex"), "-1")
+        for part, channels in ((layer, {3, 4, 9, 10}), (upper, {0, 1, 2, 5, 6, 7, 8, 11, 12})):
+            self.assertEqual(field(part, "m_BlendingMode"), "0")
+            self.assertEqual(field(part, "m_DefaultWeight"), "0")
+            guid = re.search(r"guid: (\w+)", field(part, "m_Mask"))[1]
+            mask = Path(str(self.meta[guid])[:-5]).read_text()
+            raw = bytes.fromhex(field(mask, "m_Mask"))
+            self.assertEqual({i // 4 for i in range(0, len(raw), 4) if any(raw[i:i+4])}, channels)
         layers = self.blocks["9100000"].split("m_AnimatorLayers:", 1)[1]
         names = re.findall(r"m_Name: ([^\n]+)", layers)
         index = names.index("Crouch Locomotion")
+        self.assertEqual(int(field(upper, "m_SyncedLayerIndex")), index)
+        self.assertEqual(field(upper, "m_SyncedLayerAffectsTiming"), "0")
+        self.assertEqual(names[index + 1], "Crouch Upper Body")
+        self.assertLess(index + 1, names.index("Ready Arms"))
         self.assertGreater(index, names.index("Relaxed Locomotion"))
         for name in ("Guard Right", "Guard Left", "Guard Two-Handed", "Upper Body", "Override"):
             self.assertLess(index, names.index(name), name)
@@ -421,6 +434,19 @@ class AnimationContracts(unittest.TestCase):
         self.assertEqual(field(state, "m_TimeParameterActive"), "0")
         self.assertEqual(field(state, "m_Mirror"), "0")
         self.assertEqual(field(state, "m_MirrorParameterActive"), "0")
+
+    def test_crouch_upper_body_only_uses_forward_idle_and_backward(self):
+        upper = self.layer("Crouch Upper Body")
+        state = self.blocks[re.search(r"fileID: (-?\d+)", field(upper, "m_State"))[1]]
+        self.assertEqual(state, self.layer_default_state("Crouch Locomotion"))
+        tree = self.blocks[re.search(r"fileID: (-?\d+)", field(upper, "m_Motion"))[1]]
+        self.assertEqual(field(tree, "m_BlendType"), "0")
+        self.assertEqual(field(tree, "m_BlendParameter"), "CrouchStride")
+        children = re.split(r"\n\s*- serializedVersion: 2\s*\n", tree.split("m_Childs:", 1)[1])[1:]
+        clips = [(float(field(c, "m_Threshold")), self.referenced_clip(c)[0].stem,
+                  float(field(c, "m_TimeScale"))) for c in children]
+        self.assertEqual(clips, [(-1, "Crouch_Walk_Backward", -1), (0, "Crouch_Idle_Humanoid", 1),
+                                 (1, "Crouch_Walk_Forward_Humanoid", 1)])
 
     def test_crouch_directional_tree_resolves_five_unmirrored_directions(self):
         tree = self.crouch_tree()
@@ -578,7 +604,9 @@ class AnimationContracts(unittest.TestCase):
         handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
         presentation = method(handler, "UpdateCrouchPresentation")
         self.assertIn('stationaryGuard = _guardHand != BlockingHand.None && localMovement.sqrMagnitude == 0f;', presentation)
-        self.assertRegex(presentation, r'active = \(crouching \|\| stationaryGuard\) && !playerStats.isDead &&\s*!playerManager.isAirborne && !animator.GetBool\("isInteracting"\)')
+        self.assertIn('crouching || stationaryGuard ? 1f : idleReady ? .5f : 0f', presentation)
+        self.assertIn('_weaponSlots.OneHandReady', presentation)
+        self.assertIn('playerStats.isDead || playerManager.isAirborne || animator.GetBool("isInteracting")', presentation)
         self.assertNotIn('SetCrouching(', presentation)
         self.assertNotIn('Stationary Guard', handler)
         layer = self.layer("Stationary Guard")
@@ -635,8 +663,7 @@ class AnimationContracts(unittest.TestCase):
         twist = method(handler, "ApplyCrouchTwist")
         self.assertIn("_crouchTwist * animator.GetLayerWeight(_crouchLayer)", twist)
         self.assertIn("_spineBone.rotation = Quaternion.Inverse(twist) * _spineBone.rotation;", twist)
-        for gate in ("!playerStats.isDead", "!playerManager.isAirborne", '!animator.GetBool("isInteracting")'):
-            self.assertIn(gate, presentation)
+        self.assertIn('if (playerStats.isDead || playerManager.isAirborne || animator.GetBool("isInteracting")) targetWeight = 0f;', presentation)
 
     def test_loose_objects_never_support_block_or_push_the_player(self):
         tags = (ROOT / "ProjectSettings/TagManager.asset").read_text()
@@ -712,7 +739,7 @@ class AnimationContracts(unittest.TestCase):
 
     def test_sheathing_follows_strafe_mode_not_a_keybind(self):
         manager = (ASSETS / "Scripts/Character/Player/PlayerManager.cs").read_text()
-        sync = manager.index("SetSheathed(!playerLocomotion.isStrafing)")
+        sync = manager.index("SetSheathed(!playerLocomotion.CombatStance)")
         self.assertLess(manager.index("TickInput(delta);"), sync)
         source = (ASSETS / "Scripts/Input/InputManager.cs").read_text()
         self.assertNotIn("Sheath.performed", source)
@@ -916,17 +943,16 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn('bool relaxed = sheathComplete;', slots)
         self.assertNotIn('animator.Play(arm.StateHash', slots)
 
-    def test_one_hand_equip_waits_for_choice_and_cancel_is_nonmutating(self):
+    def test_one_hand_equip_uses_row_selection_without_a_popup(self):
         slot = (ASSETS / "Scripts/Interface/WeaponInventorySlot.cs").read_text()
-        ui = (ASSETS / "Scripts/Interface/UIManager.cs").read_text()
+        ui = (ASSETS / "Scripts/Interface/InventoryMenuUI.cs").read_text()
         inventory = (ASSETS / "Scripts/Character/Player/PlayerInventory.cs").read_text()
-        self.assertIn('uiManager.ShowEquipmentHandChoice(item);', slot)
-        self.assertNotIn('else if (item.isOffHand)', slot)
-        self.assertIn('"Main hand"', ui)
-        self.assertIn('"Off hand"', ui)
-        self.assertIn('"Cancel"', ui)
-        cancel = ui.split('public void CancelEquipmentHandChoice()')[1].split('private void Update()')[0]
-        self.assertNotIn('EquipWeapon(', cancel)
+        self.assertIn('playerInventory.EquipWeapon(item, playerInventory.UsesLeftHand(item));', slot)
+        self.assertIn('inventory.EquipWeapon(weapon, inventory.UsesLeftHand(weapon));', method(ui, 'ActivateItem'))
+        self.assertIn('HandPair(', method(ui, 'CreateRow'))
+        self.assertIn('HandPair(', method(ui, 'UpdateDescription'))
+        self.assertNotIn('ShowEquipmentTargets', ui)
+        self.assertIn('else leftHandPreferences[weapon] = left;', method(inventory, 'ChooseHand'))
         self.assertIn('EquipmentSelectionRules.Resolve(', inventory)
         self.assertNotIn('weaponsInRightHandSlots[playerInventory.currentRightWeaponIndex]', slot)
 
@@ -937,7 +963,7 @@ class AnimationContracts(unittest.TestCase):
         self.assertNotIn('sheathComplete || !armed', slots)
         self.assertIn('float readyWeight = relaxed || !armed ? 0f', slots)
         manager = (ASSETS / "Scripts/Character/Player/PlayerManager.cs").read_text()
-        self.assertIn('SetSheathed(!playerLocomotion.isStrafing)', manager)
+        self.assertIn('SetSheathed(!playerLocomotion.CombatStance)', manager)
 
     def test_controller_internal_references_are_valid(self):
         ids = re.findall(r"^--- !u!\d+ &(-?\d+)", self.text, re.M)

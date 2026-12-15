@@ -26,7 +26,6 @@ namespace BON
         public float ZoomFactor => zoom;
         private bool dirty;
         private int refreshAfterFrame;
-        public bool InputBlocked { get; set; }
         // Reserved in TagManager; never reuse this layer for world geometry.
         private int PreviewLayer => LayerMask.NameToLayer("InventoryPreview");
 
@@ -169,7 +168,7 @@ namespace BON
             if (inventory == null || stage == null || displayedItem != null) return;
             // Equipment models are replaced in the same frame; capture after Destroy has settled.
             if (dirty && Time.frameCount >= refreshAfterFrame) { Rebuild(); dirty = false; }
-            if (!InputBlocked && Gamepad.current != null)
+            if (Gamepad.current != null)
             {
                 Vector2 stick = Gamepad.current.rightStick.ReadValue();
                 if (Mathf.Abs(stick.x) > 0.15f) Rotate(-stick.x * 150 * Time.unscaledDeltaTime);
@@ -197,6 +196,14 @@ namespace BON
             pose.Rebind();
             for (int i = 1; i < pose.layerCount; i++) pose.SetLayerWeight(i, 0);
             pose.Play("Locomotion", 0, 0);
+            var slots = inventory.GetComponentInChildren<PlayerWeaponSlotManager>();
+            int crouchLayer = pose.GetLayerIndex("Crouch Locomotion");
+            if (crouchLayer >= 0 && slots != null && slots.HasOneHandEquipment)
+            {
+                pose.SetLayerWeight(crouchLayer, .5f);
+                int upper = pose.GetLayerIndex("Crouch Upper Body");
+                if (upper >= 0) pose.SetLayerWeight(upper, .5f);
+            }
             bool twoHanded = inventory.rightWeapon != null && inventory.rightWeapon.isTwoHand;
             int readyLayer = pose.GetLayerIndex("Ready Arms");
             if (readyLayer >= 0)
@@ -212,7 +219,6 @@ namespace BON
             Bounds bodyBounds = BoundsOf(rig);
             // Pivot and camera are centred on the feet, never the asymmetric weapon bounds.
             rig.localPosition = new Vector3(-feet.x, -(bodyBounds.min.y - stage.position.y), -feet.z);
-            var slots = inventory.GetComponentInChildren<PlayerWeaponSlotManager>();
             if (slots != null)
             {
                 CopyWeapon(inventory.rightWeapon, slots.rightHandSlot, map, false);
@@ -305,7 +311,7 @@ namespace BON
 
         public void OnDrag(PointerEventData data)
         {
-            if (displayedItem != null || InputBlocked || data.button != PointerEventData.InputButton.Left) return;
+            if (displayedItem != null || data.button != PointerEventData.InputButton.Left) return;
             // Horizontal rotates; dragging up zooms in, down zooms out.
             if (Mathf.Abs(data.delta.x) > 0) Rotate(-data.delta.x * 0.5f);
             if (Mathf.Abs(data.delta.y) > 0) Zoom(-data.delta.y * DragZoomPerPixel);
@@ -315,7 +321,7 @@ namespace BON
 
         public void OnScroll(PointerEventData data)
         {
-            if (!InputBlocked && Mathf.Abs(data.scrollDelta.y) > .01f) Zoom(-Mathf.Sign(data.scrollDelta.y) * .1f);
+            if (Mathf.Abs(data.scrollDelta.y) > .01f) Zoom(-Mathf.Sign(data.scrollDelta.y) * .1f);
         }
 
         public void Zoom(float amount)

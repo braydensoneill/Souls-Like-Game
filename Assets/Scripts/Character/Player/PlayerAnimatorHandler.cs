@@ -21,6 +21,8 @@ namespace BON
         [Min(0)] [SerializeField] private float _locomotionDampTime = 0.08f;
         [Min(0.01f)] [SerializeField] private float _crouchBlendTime = 0.18f;
         private int _crouchLayer = -1;
+        private int _crouchUpperLayer = -1;
+        private static readonly int CrouchStride = Animator.StringToHash("CrouchStride");
         private static readonly int CrouchHorizontal = Animator.StringToHash("CrouchHorizontal");
         private static readonly int CrouchVertical = Animator.StringToHash("CrouchVertical");
         private static readonly int CrouchPlaybackSpeed = Animator.StringToHash("CrouchPlaybackSpeed");
@@ -152,6 +154,7 @@ namespace BON
             _jumpOverrideLayer = animator.GetLayerIndex("Override");
             _chargeLayer = animator.GetLayerIndex("Heavy Charge");
             _crouchLayer = animator.GetLayerIndex("Crouch Locomotion");
+            _crouchUpperLayer = animator.GetLayerIndex("Crouch Upper Body");
             _guardRightLayer = animator.GetLayerIndex("Guard Right");
             _guardLeftLayer = animator.GetLayerIndex("Guard Left");
             _guardTwoHandLayer = animator.GetLayerIndex("Guard Two-Handed");
@@ -204,6 +207,7 @@ namespace BON
             ClearAttackCharge();
             ClearGuardPresentation();
             if (animator != null && _crouchLayer >= 0) animator.SetLayerWeight(_crouchLayer, 0f);
+            if (animator != null && _crouchUpperLayer >= 0) animator.SetLayerWeight(_crouchUpperLayer, 0f);
         }
 
         // Runs after the Animator has posed the skeleton, so the lean is layered on top of the Land animation
@@ -313,6 +317,7 @@ namespace BON
             animator.SetFloat(horizontal, 0f);
             animator.SetFloat(CrouchVertical, 0f);
             animator.SetFloat(CrouchHorizontal, 0f);
+            if (_crouchUpperLayer >= 0) animator.SetFloat(CrouchStride, 0f);
         }
 
         public void UpdateAnimatorValues(float verticalMovement, float horizontalMovement, bool isSprinting)
@@ -438,8 +443,9 @@ namespace BON
             if (_crouchLayer < 0) return;
             // Borrow crouch idle under the guard without changing the collider or movement speed.
             bool stationaryGuard = _guardHand != BlockingHand.None && localMovement.sqrMagnitude == 0f;
-            bool active = (crouching || stationaryGuard) && !playerStats.isDead &&
-                !playerManager.isAirborne && !animator.GetBool("isInteracting");
+            bool idleReady = localMovement.sqrMagnitude == 0f && _weaponSlots != null && _weaponSlots.OneHandReady;
+            float targetWeight = crouching || stationaryGuard ? 1f : idleReady ? .5f : 0f;
+            if (playerStats.isDead || playerManager.isAirborne || animator.GetBool("isInteracting")) targetWeight = 0f;
             // One gait at a time: the gait parameters point straight at a single clip and
             // the leg twist (LateUpdate) turns its stride toward the real travel direction.
             float amount = Mathf.Clamp01(new Vector2(localMovement.x, localMovement.z).magnitude);
@@ -458,8 +464,14 @@ namespace BON
             float authored = gait % 2 == 0 ? _crouchWalkAnimSpeed : _crouchStrafeAnimSpeed;
             animator.SetFloat(CrouchPlaybackSpeed, CrouchGaitRules.PlaybackSpeed(moveSpeed, amount, authored));
             _crouchTwist = Mathf.Lerp(_crouchTwist, twistTarget, 1f - Mathf.Exp(-Mathf.Max(0f, delta) / _crouchTwistBlendTime));
-            animator.SetLayerWeight(_crouchLayer, Mathf.MoveTowards(animator.GetLayerWeight(_crouchLayer), active ? 1f : 0f,
-                Mathf.Max(0f, delta) / Mathf.Max(0.01f, _crouchBlendTime)));
+            float weight = Mathf.MoveTowards(animator.GetLayerWeight(_crouchLayer), targetWeight,
+                Mathf.Max(0f, delta) / Mathf.Max(0.01f, _crouchBlendTime));
+            animator.SetLayerWeight(_crouchLayer, weight);
+            if (_crouchUpperLayer >= 0)
+            {
+                animator.SetFloat(CrouchStride, CrouchGaitRules.UpperStride(localMovement.z, amount), _locomotionDampTime, delta);
+                animator.SetLayerWeight(_crouchUpperLayer, weight);
+            }
         }
 
         // Turns the legs toward the travel direction and counter-turns the spine, so the

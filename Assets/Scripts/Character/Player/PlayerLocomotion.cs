@@ -55,8 +55,9 @@ namespace BON
         private float _strafeUntil = float.NegativeInfinity;
         private bool _combatInputHeld;
 
-        // True while movement is camera-relative: the player faces the camera direction and shuffles left/right/back
-        public bool isStrafing => IsCrouching || _combatInputHeld || Time.time < _strafeUntil;
+        public bool CombatStance => _combatInputHeld || Time.time < _strafeUntil;
+        // Crouching shares camera-relative movement without requiring combat stance.
+        public bool isStrafing => IsCrouching || CombatStance;
 
         // Holding aims smoothly; unlike starting an attack it must not snap the facing
         // every frame or override a committed roll/attack's rotation permission.

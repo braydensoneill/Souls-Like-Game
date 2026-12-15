@@ -205,7 +205,7 @@ namespace BON.Editor
         {
             if (Application.isPlaying) throw new InvalidOperationException("Set up animation assets outside Play Mode.");
             var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
-            foreach (string parameter in new[] { "CrouchHorizontal", "CrouchVertical" })
+            foreach (string parameter in new[] { "CrouchHorizontal", "CrouchVertical", "CrouchStride" })
                 if (!controller.parameters.Any(p => p.name == parameter)) controller.AddParameter(parameter, AnimatorControllerParameterType.Float);
             var layers = controller.layers.ToList();
             int index = layers.FindIndex(l => l.name == "Crouch Locomotion");
@@ -232,11 +232,52 @@ namespace BON.Editor
             if (!controller.parameters.Any(p => p.name == "CrouchPlaybackSpeed"))
                 controller.AddParameter(new AnimatorControllerParameter { name = "CrouchPlaybackSpeed", type = AnimatorControllerParameterType.Float, defaultFloat = 1f });
             var locomotion = controller.layers.First(l => l.name == "Crouch Locomotion").stateMachine.defaultState;
+            ConfigureUpperStride(controller, locomotion);
             locomotion.speedParameter = "CrouchPlaybackSpeed";
             locomotion.speedParameterActive = true;
             EditorUtility.SetDirty(locomotion);
             EditorUtility.SetDirty(controller);
             GuardPresentationSetup.Configure();
+        }
+
+        private static void ConfigureUpperStride(AnimatorController controller, AnimatorState locomotion)
+        {
+            const string masks = "Assets/Data/Animations/Controllers and Masks/Masks/";
+            const string upperName = "Crouch Upper Body";
+            var legs = AssetDatabase.LoadAssetAtPath<AvatarMask>(masks + "Crouch Legs.mask");
+            var upper = AssetDatabase.LoadAssetAtPath<AvatarMask>(masks + upperName + ".mask");
+            if (legs == null || upper == null) throw new InvalidOperationException("Missing crouch avatar masks.");
+
+            var layers = controller.layers.ToList();
+            int source = layers.FindIndex(l => l.name == "Crouch Locomotion");
+            layers[source].avatarMask = legs;
+            int index = layers.FindIndex(l => l.name == upperName);
+            if (index < 0)
+            {
+                var machine = new AnimatorStateMachine { name = upperName, hideFlags = HideFlags.HideInHierarchy };
+                AssetDatabase.AddObjectToAsset(machine, controller);
+                index = source + 1;
+                layers.Insert(index, new AnimatorControllerLayer { name = upperName, stateMachine = machine, defaultWeight = 0f });
+            }
+            layers[index].avatarMask = upper;
+            layers[index].syncedLayerIndex = source;
+            layers[index].syncedLayerAffectsTiming = false;
+            controller.layers = layers.ToArray();
+
+            var tree = controller.GetStateEffectiveMotion(locomotion, index) as BlendTree;
+            if (tree == null || tree == locomotion.motion)
+            {
+                tree = new BlendTree { name = "Crouch Upper Stride" };
+                AssetDatabase.AddObjectToAsset(tree, controller);
+            }
+            tree.blendType = BlendTreeType.Simple1D;
+            tree.blendParameter = "CrouchStride";
+            tree.useAutomaticThresholds = false;
+            // Reuse the directional tree's centre column, including reversed playback.
+            tree.children = ((BlendTree)locomotion.motion).children.Where(c => c.position.x == 0f)
+                .OrderBy(c => c.position.y).Select(c => { c.threshold = c.position.y; return c; }).ToArray();
+            controller.SetStateEffectiveMotion(locomotion, tree, index);
+            EditorUtility.SetDirty(tree);
         }
     }
 }

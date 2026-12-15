@@ -26,7 +26,6 @@ namespace BON
         public Transform weaponInventorySlotsParent;
         WeaponInventorySlot[] weaponInventorySlots;
         private InventoryMenuUI inventoryMenu;
-        public bool IsChoosingHand => inventoryMenu != null && inventoryMenu.IsChoosingEquipmentSlot;
         public bool IsInterfaceOpen => inventoryMenu != null && inventoryMenu.gameObject.activeSelf;
 
         // Run before gameplay input, avoiding a frame of movement when opening a page.
@@ -54,15 +53,13 @@ namespace BON
             }
             if (Gamepad.current != null && Gamepad.current.buttonEast.wasPressedThisFrame)
             {
-                if (IsChoosingHand) CancelEquipmentHandChoice();
-                else if (IsInterfaceOpen) CloseLeftPanelWindows();
+                if (IsInterfaceOpen) CloseLeftPanelWindows();
             }
         }
 
         public void ToggleInterfacePage(int tab)
         {
             if (IsInterfaceOpen && inventoryMenu.CurrentTab == tab) { CloseLeftPanelWindows(); return; }
-            CancelEquipmentHandChoice();
             if (!IsInterfaceOpen) OpenLeftPanelWindow();
             inventoryMenu.SwitchTab(tab);
         }
@@ -112,13 +109,11 @@ namespace BON
 
         public void CloseSelectWindow()
         {
-            CancelEquipmentHandChoice();
             selectWindow.SetActive(false);
         }
 
         public void CloseLeftPanelWindows()
         {
-            CancelEquipmentHandChoice();
             if (inventoryMenu != null) inventoryMenu.Hide();
             else { leftPanel.SetActive(false); Cursor.visible = false; }
             var input = playerInventory.GetComponent<InputManager>();
@@ -140,27 +135,6 @@ namespace BON
             HighlightEquippedInventorySlots();
             equipmentWindowUI.LoadWeaponsOnEquipmentScreen(playerInventory);
             if (inventoryMenu != null) inventoryMenu.Refresh();
-        }
-
-        public void ShowEquipmentHandChoice(WeaponItem weapon)
-        {
-            // Legacy inventory-slot entry point; no modal is created.
-            if (weapon != null && IsInterfaceOpen) inventoryMenu.RequestEquip(weapon);
-        }
-
-        public void CancelEquipmentHandChoice()
-        {
-            if (inventoryMenu != null) inventoryMenu.CancelEquipmentTargets();
-        }
-
-        private void Update()
-        {
-            if (leftPanel != null && !leftPanel.activeInHierarchy && IsChoosingHand) CancelEquipmentHandChoice();
-        }
-
-        private void OnDisable()
-        {
-            CancelEquipmentHandChoice();
         }
 
         private void OnDestroy()

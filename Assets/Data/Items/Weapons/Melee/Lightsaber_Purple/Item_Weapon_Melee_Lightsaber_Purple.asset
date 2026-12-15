@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Item_Weapon_Melee_Lightsaber_Purple
   m_EditorClassIdentifier: 
   itemIcon: {fileID: 21300000, guid: 9c388193bd34a7e4d8ca5c8ef3b96b2a, type: 3}
-  itemName: Lightsaber (Off-Handed)
+  itemName: Lightsaber (Purple)
   inventoryCategory: 0
   isAmmunition: 0
   weight: 1

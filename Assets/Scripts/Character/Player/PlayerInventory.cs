@@ -97,9 +97,27 @@ namespace BON
             weaponSlotManager = GetComponentInChildren<PlayerWeaponSlotManager>();
         }
 
+        private readonly Dictionary<WeaponItem, bool> leftHandPreferences = new Dictionary<WeaponItem, bool>();
+
+        public bool UsesLeftHand(WeaponItem weapon)
+        {
+            if (weapon.isTwoHand || rightWeapon == weapon) return false;
+            if (leftWeapon == weapon) return true;
+            return leftHandPreferences.TryGetValue(weapon, out bool left) ? left : weapon.isOffHand;
+        }
+
+        public void ChooseHand(WeaponItem weapon, bool left)
+        {
+            if (weapon == null || weapon.isTwoHand || weapon.isUnarmed || weapon.isAmmunition || !Owns(weapon)) return;
+            if (UsesLeftHand(weapon) == left) return;
+            if (weapon == rightWeapon || weapon == leftWeapon) EquipWeapon(weapon, left);
+            else leftHandPreferences[weapon] = left;
+        }
+
         public void EquipWeapon(WeaponItem weapon, bool offHand)
         {
             if (weapon == null) return;
+            if (!weapon.isTwoHand) leftHandPreferences[weapon] = offHand;
             EquipmentSelectionRules.Resolve(rightWeapon, leftWeapon, unarmedWeapon, weapon, offHand,
                 weapon.isTwoHand, rightWeapon != null && rightWeapon.isTwoHand, out WeaponItem main, out WeaponItem off);
             if (rightWeapon != main) StoreWeapon(main, false);
@@ -110,6 +128,7 @@ namespace BON
         public void UnequipWeapon(WeaponItem weapon)
         {
             if (weapon == null || weapon.isUnarmed || (rightWeapon != weapon && leftWeapon != weapon)) return;
+            if (!weapon.isTwoHand) leftHandPreferences[weapon] = leftWeapon == weapon;
             if (!weaponsInventory.Contains(weapon)) weaponsInventory.Add(weapon);
             if (rightWeapon == weapon) StoreWeapon(unarmedWeapon, false);
             if (leftWeapon == weapon) StoreWeapon(unarmedWeapon, true);

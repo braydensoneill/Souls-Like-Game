@@ -98,9 +98,9 @@ namespace BON
             playerLocomotion.UpdateLocomotionAnimation();
             playerAnimatorHandler.UpdateGuardPresentation(delta);
 
-            // Draw weapons for camera-relative (combat) movement, put them away for free movement.
+            // Crouch also uses camera-relative movement, but only combat draws gear.
             // Runs after input: acting hands draw immediately; free arms animate their transfer.
-            playerWeaponSlotManager.SetSheathed(!playerLocomotion.isStrafing);
+            playerWeaponSlotManager.SetSheathed(!playerLocomotion.CombatStance);
             playerAnimatorHandler.UpdateAttackCharge(delta);
 
             playerStats.PassiveRegenerateHealth();

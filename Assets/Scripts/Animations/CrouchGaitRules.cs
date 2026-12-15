@@ -11,6 +11,9 @@ namespace BON
 
         public static float GaitAngle(int gait) => gait * 90f;
 
+        // Side steps keep a full walking cadence. Ignore minor backward stick drift.
+        public static float UpperStride(float forward, float amount) => forward < -.1f * amount ? -amount : amount;
+
         // Signed smallest difference b - a in degrees, in (-180, 180].
         public static float DeltaAngle(float a, float b)
         {

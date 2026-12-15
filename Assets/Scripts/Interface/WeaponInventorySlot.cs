@@ -71,16 +71,8 @@ namespace BON
         public void EquipThisItem()
         {
             if (item == null) return;
-            if (item.isTwoHand)
-            {
-                playerInventory.EquipWeapon(item, false);
-                uiManager.RefreshEquipmentUI();
-            }
-            else
-            {
-                // Includes shields/casters: isOffHand is not a forced destination for one-handed gear.
-                uiManager.ShowEquipmentHandChoice(item);
-            }
+            playerInventory.EquipWeapon(item, playerInventory.UsesLeftHand(item));
+            uiManager.RefreshEquipmentUI();
         }
 
         public void UnequipThisItem()
