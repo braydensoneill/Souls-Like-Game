@@ -162,7 +162,7 @@ class AnimationContracts(unittest.TestCase):
         sprint = motor.split('private bool WantsSprint =>')[1].split(';')[0]
         self.assertIn('!playerAttacker.IsAttacking', sprint)
         speed = motor.split('private float GetGroundSpeed()')[1].split('public void EnterStrafeMode()')[0]
-        self.assertIn('return speed * playerAnimatorHandler.BlockSpeedMultiplier;', speed)
+        self.assertNotIn('BlockSpeedMultiplier', speed)
         self.assertIn('_walkSpeed * (amount / 0.5f)', speed)
         stop = motor.split('public void StopForAttack()')[1].split('public void HandleMovement')[0]
         self.assertIn('playerManager.isGrounded && !playerManager.isAirborne ? 0f : velocity.y', stop)
@@ -475,24 +475,22 @@ class AnimationContracts(unittest.TestCase):
         self.assertLess(damage.index("animatorHandler.IsShieldGuard"), damage.index("health_Current -= _amount"))
         self.assertRegex(damage, r"else if \(blocked\)\s+animatorHandler.PlayBlockReaction\(\);")
 
-    def test_block_impact_slows_without_stopping_movement(self):
-        handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
-        impact = method(handler, "PlayBlockReaction")
-        self.assertNotIn("StopForAttack", impact)
-        self.assertNotIn("StopLocomotionAnimation", impact)
-        self.assertIn("_blockSlowUntil = Time.time + _blockHitSlowDuration;", impact)
-        self.assertIn("BlockHitActive ? _blockHitSpeedMultiplier : 1f", handler)
-        multiplier = float(re.search(r"_blockHitSpeedMultiplier = ([\d.]+)f;", handler)[1])
-        self.assertGreater(multiplier, 0)
-        self.assertLess(multiplier, 0.5)
+    def test_block_impact_only_allows_late_roll_or_movement_cancel(self):
+        motor = (ASSETS / "Scripts/Character/Player/PlayerLocomotion.cs").read_text()
+        cancel = method(motor, "HandleActionCancel")
+        reaction = cancel.split('if (_state.IsTag("BlockReaction"))')[1].split('foreach (ActionCancelWindow')[0]
+        self.assertIn('Mathf.Min(0.75f, 1f - 0.15f / _state.length)', reaction)
+        self.assertRegex(reaction, r'if \(_state.normalizedTime >= cancelFrom\)\s*\{\s*if \(IsBuffered\(_rollBufferedAt\)\)\s*StartRoll\(_bufferedRollDirection,')
+        self.assertRegex(reaction, r'else if \(_wantsToMove\)\s*CancelCurrentAction\(\);')
+        self.assertNotIn('_jumpBufferedAt', reaction)
+        self.assertNotIn('HasBufferedAttack', reaction)
 
-    def test_block_reactions_use_arms_only_from_impact_to_recovery(self):
+    def test_block_reactions_use_full_body_action_and_return_to_empty(self):
         handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
         impact = method(handler, "PlayBlockReaction")
-        self.assertIn('CrossFadeInFixedTime("Guard Recovery." + state', impact)
-        self.assertNotIn('Override', impact)
-        self.assertEqual(field(self.layer("Guard Recovery"), "m_Mask"),
-                         field(self.layer("Guard Two-Handed"), "m_Mask"))
+        self.assertIn('PlayTargetAnimation(state, true, false, 0.05f)', impact)
+        self.assertNotIn('Guard Recovery', impact)
+        self.assertIn('animator.deltaPosition', method(handler, 'OnAnimatorMove'))
 
         def states(layer):
             machine_id = re.search(r"fileID: (-?\d+)", field(self.layer(layer), "m_StateMachine"))[1]
@@ -501,19 +499,13 @@ class AnimationContracts(unittest.TestCase):
 
         guard = states("Guard Two-Handed")
         override = states("Override")
-        recovery = states("Guard Recovery")
-        mask_guid = re.search(r"guid: (\w+)", field(self.layer("Guard Recovery"), "m_Mask"))[1]
-        mask = Path(str(self.meta[mask_guid])[:-5]).read_text()
-        parts = bytes.fromhex(re.search(r"m_Mask: ([0-9a-fA-F]+)", mask)[1])
-        self.assertEqual(parts[12:20], bytes(8))  # Both legs remain under locomotion.
-        self.assertTrue(any(parts[20:28]))
         for name in ("BlockReact", "BlockReact_Left", "ShieldReactLeft", "ShieldReactRight"):
-            full, upper = self.blocks[override[name]], self.blocks[recovery[name]]
+            full = self.blocks[override[name]]
+            self.assertIn('"' + name + '"', impact)
             self.assertEqual(field(full, "m_Tag"), "BlockReaction")
-            self.assertEqual(field(full, "m_Motion"), field(upper, "m_Motion"))
-            self.assertEqual(field(full, "m_Mirror"), field(upper, "m_Mirror"))
-            transition = self.blocks[re.search(r"m_Transitions:\s+- \{fileID: (-?\d+)", upper)[1]]
-            self.assertEqual(field(transition, "m_DstState"), "{fileID: " + recovery["Empty"] + "}")
+            transition = self.blocks[re.search(r"m_Transitions:\s+- \{fileID: (-?\d+)", full)[1]]
+            self.assertEqual(field(transition, "m_HasExitTime"), "1")
+            self.assertEqual(field(transition, "m_DstState"), "{fileID: " + override["Empty"] + "}")
         self.assertEqual(field(self.layer("Override"), "m_Mask"), "{fileID: 0}")
         self.assertEqual(field(self.layer("Override"), "m_DefaultWeight"), "1")
         for suffix, mirror in (("", "0"), ("_Left", "1")):
@@ -626,7 +618,7 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn("SetFloat(CrouchHorizontal, Mathf.Sin(gaitRadians) * amount,", presentation)
         self.assertIn("SetFloat(CrouchVertical, Mathf.Cos(gaitRadians) * amount,", presentation)
         self.assertIn("SetFloat(CrouchPlaybackSpeed, CrouchGaitRules.PlaybackSpeed(moveSpeed, amount, authored))", presentation)
-        self.assertIn("float crouchSpeed = _crouchSpeed * inputManager.moveAmount * playerAnimatorHandler.BlockSpeedMultiplier;", animation)
+        self.assertIn("float crouchSpeed = _crouchSpeed * inputManager.moveAmount;", animation)
         self.assertIn("UpdateCrouchPresentation(IsCrouching, local, planted ? 0f : crouchSpeed,", animation)
         state = self.layer_default_state("Crouch Locomotion")
         self.assertEqual(field(state, "m_SpeedParameter"), "CrouchPlaybackSpeed")

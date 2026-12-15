@@ -56,13 +56,6 @@ namespace BON
         // Y rolls the face; X/Z tilt the length toward the opposite palm.
         [SerializeField] private Vector3 _supportedGuardRotation = new Vector3(-13f, 86f, 4.5f);
         [SerializeField] private Vector3 _mirroredSupportedGuardRotation = new Vector3(-5f, 65f, 3f);
-        [UnityEngine.Serialization.FormerlySerializedAs("_blockHitPause")]
-        [Min(0f)] [SerializeField] private float _blockHitSlowDuration = 0.18f;
-        [Range(0.01f, 1f)] [SerializeField] private float _blockHitSpeedMultiplier = 0.2f;
-        private float _blockSlowUntil;
-        private int _guardRecoveryLayer = -1;
-        private bool BlockHitActive => Time.time < _blockSlowUntil;
-        public float BlockSpeedMultiplier => BlockHitActive ? _blockHitSpeedMultiplier : 1f;
         private int _guardRightLayer = -1, _guardLeftLayer = -1, _guardTwoHandLayer = -1;
         private int _guardRightHash, _guardLeftHash;
         private BlockingHand _guardHand;
@@ -162,7 +155,6 @@ namespace BON
             _guardRightLayer = animator.GetLayerIndex("Guard Right");
             _guardLeftLayer = animator.GetLayerIndex("Guard Left");
             _guardTwoHandLayer = animator.GetLayerIndex("Guard Two-Handed");
-            _guardRecoveryLayer = animator.GetLayerIndex("Guard Recovery");
             int legacyGuard = animator.GetLayerIndex("Upper Body");
             if (legacyGuard >= 0 && _guardRightLayer >= 0 && _guardLeftLayer >= 0)
                 animator.SetLayerWeight(legacyGuard, 0f);
@@ -361,19 +353,20 @@ namespace BON
 
         public void PlayBlockReaction()
         {
+            if (_guardHand == BlockingHand.None) return;
             string state;
             if (_guardHand == BlockingHand.TwoHanded)
                 state = _mirroredGuard ? "BlockReact_Left" : "BlockReact";
-            else if (_shieldHand == BlockingHand.Left)
-                state = "ShieldReactLeft";
-            else if (_shieldHand == BlockingHand.Right)
-                state = "ShieldReactRight";
-            else return;
+            else
+            {
+                // The shield states use the one-handed reaction clip. Prefer the
+                // shield side in a mixed guard, otherwise use the blocking hand.
+                BlockingHand side = _shieldHand != BlockingHand.None ? _shieldHand : _guardHand;
+                state = side == BlockingHand.Left ? "ShieldReactLeft" : "ShieldReactRight";
+            }
 
-            _blockSlowUntil = Time.time + _blockHitSlowDuration;
-            // Keep the head and spine on locomotion from the first frame of impact.
-            if (_guardRecoveryLayer >= 0)
-                animator.CrossFadeInFixedTime("Guard Recovery." + state, 0.05f, _guardRecoveryLayer, 0f);
+            // Use the unmasked Override layer and the normal action root-motion path.
+            PlayTargetAnimation(state, true, false, 0.05f);
         }
 
         private void SelectGuardState(int layer, string state, ref int previous)
@@ -400,11 +393,8 @@ namespace BON
         {
             _guardHand = BlockingHand.None;
             _shieldHand = BlockingHand.None;
-            _blockSlowUntil = 0f;
             SetGuardAngles(0f, 0f);
             if (animator == null) return;
-            if (_guardRecoveryLayer >= 0 && animator.enabled && animator.GetCurrentAnimatorStateInfo(_guardRecoveryLayer).IsTag("BlockReaction"))
-                animator.Play("Guard Recovery.Empty", _guardRecoveryLayer, 0f);
             if (_guardRightLayer >= 0) animator.SetLayerWeight(_guardRightLayer, 0f);
             if (_guardLeftLayer >= 0) animator.SetLayerWeight(_guardLeftLayer, 0f);
             if (_guardTwoHandLayer >= 0) animator.SetLayerWeight(_guardTwoHandLayer, 0f);

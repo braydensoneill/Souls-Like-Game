@@ -369,7 +369,7 @@ namespace BON
                 : WantsSprint ? _sprintSpeed
                 : amount <= 0.5f ? _walkSpeed * (amount / 0.5f)
                 : Mathf.Lerp(_walkSpeed, _movementSpeed, (amount - 0.5f) / 0.5f);
-            return speed * playerAnimatorHandler.BlockSpeedMultiplier;
+            return speed;
         }
 
         // Turns the player toward the crosshair and switches to camera-relative movement for _strafeDuration.
@@ -470,7 +470,7 @@ namespace BON
             bool planted = playerAttacker.IsAttacking;
             Vector3 local = planted ? Vector3.zero : myTransform.InverseTransformDirection(GetMovementInput());
             // Crouch speed even while the layer fades in or out, so the gait never races.
-            float crouchSpeed = _crouchSpeed * inputManager.moveAmount * playerAnimatorHandler.BlockSpeedMultiplier;
+            float crouchSpeed = _crouchSpeed * inputManager.moveAmount;
             playerAnimatorHandler.UpdateCrouchPresentation(IsCrouching, local, planted ? 0f : crouchSpeed, Time.deltaTime);
             if (planted)
             {
@@ -519,6 +519,21 @@ namespace BON
                 return;
 
             AnimatorStateInfo _state = _animator.GetCurrentAnimatorStateInfo(_overrideLayerIndex);
+
+            if (_state.IsTag("BlockReaction"))
+            {
+                // Short one-hand clips already fade to Empty 0.1s before the end.
+                // Leave at least 0.05s of usable input before that transition.
+                float cancelFrom = Mathf.Min(0.75f, 1f - 0.15f / _state.length);
+                if (_state.normalizedTime >= cancelFrom)
+                {
+                    if (IsBuffered(_rollBufferedAt))
+                        StartRoll(_bufferedRollDirection, Vector3.zero, 0.1f);
+                    else if (_wantsToMove)
+                        CancelCurrentAction();
+                }
+                return;
+            }
 
             foreach (ActionCancelWindow _window in _cancelWindows)
             {
