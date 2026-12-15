@@ -13,7 +13,8 @@ namespace BON.Editor
             var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>("Assets/Data/Animations/Controllers and Masks/Controllerss/Humanoid.controller");
             var machine = controller.layers.First(layer => layer.name == "Guard Two-Handed").stateMachine;
             var fullBody = controller.layers.First(layer => layer.name == "Override").stateMachine;
-            var empty = fullBody.states.First(s => s.state.name == "Empty").state;
+            var shieldHit = AssetDatabase.LoadAllAssetsAtPath("Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx")
+                .OfType<AnimationClip>().First(c => c.name == "straight_sword_oh_guard_block_01");
             var block = AssetDatabase.LoadAssetAtPath<AnimationClip>(CrouchAnimationSetup.BlockPath);
             var reaction = AssetDatabase.LoadAssetAtPath<AnimationClip>(CrouchAnimationSetup.ReactPath);
             if (!block || !reaction || !block.isHumanMotion || !reaction.isHumanMotion)
@@ -30,6 +31,20 @@ namespace BON.Editor
                 });
                 controller.layers = layers.ToArray();
             }
+            var recovery = controller.layers.FirstOrDefault(l => l.name == "Guard Recovery")?.stateMachine;
+            if (recovery == null)
+            {
+                recovery = new AnimatorStateMachine { name = "Guard Recovery", hideFlags = HideFlags.HideInHierarchy };
+                AssetDatabase.AddObjectToAsset(recovery, controller);
+                recovery.defaultState = recovery.AddState("Empty");
+                var layers = controller.layers.ToList();
+                layers.Insert(layers.FindIndex(l => l.name == "Override"), new AnimatorControllerLayer
+                {
+                    name = recovery.name, stateMachine = recovery, defaultWeight = 1f, syncedLayerIndex = -1,
+                    avatarMask = AssetDatabase.LoadAssetAtPath<AvatarMask>("Assets/Data/Animations/Controllers and Masks/Masks/Charge Upper Body.mask")
+                });
+                controller.layers = layers.ToArray();
+            }
             foreach (bool left in new[] { false, true })
             {
                 string suffix = left ? "_Left" : "";
@@ -40,23 +55,35 @@ namespace BON.Editor
                 SetStationaryPose(stationary, "Shield" + side, shield, false, new Vector3(570, left ? 120 : 40));
                 var hold = machine.states.FirstOrDefault(s => s.state.name == "Hold" + suffix).state
                     ?? machine.AddState("Hold" + suffix, new Vector3(450, 160));
-                var react = fullBody.states.FirstOrDefault(s => s.state.name == "BlockReact" + suffix).state
-                    ?? fullBody.AddState("BlockReact" + suffix, new Vector3(730, left ? -160 : -260));
                 hold.motion = block;
-                react.motion = reaction;
-                hold.mirror = react.mirror = left;
-                hold.writeDefaultValues = react.writeDefaultValues = machine.defaultState.writeDefaultValues;
-                var back = react.transitions.FirstOrDefault(t => t.destinationState == empty) ?? react.AddTransition(empty);
-                back.hasExitTime = true;
-                back.exitTime = 0.92f;
-                back.hasFixedDuration = true;
-                back.duration = 0.1f;
+                hold.mirror = left;
+                hold.writeDefaultValues = machine.defaultState.writeDefaultValues;
                 EditorUtility.SetDirty(hold);
-                EditorUtility.SetDirty(react);
-                EditorUtility.SetDirty(back);
+                foreach (var layer in new[] { fullBody, recovery })
+                {
+                    SetReaction(layer, "BlockReact" + suffix, reaction, left, 730);
+                    SetReaction(layer, "ShieldReact" + side, shieldHit, !left, 1010);
+                }
             }
             EditorUtility.SetDirty(controller); AssetDatabase.SaveAssets();
             Debug.Log("Supported one-hand guard uses the existing two-hand sword block, mirrored for a lone left-hand weapon.");
+        }
+
+        private static void SetReaction(AnimatorStateMachine machine, string name, AnimationClip clip, bool mirror, int x)
+        {
+            var empty = machine.states.First(s => s.state.name == "Empty").state;
+            var state = machine.states.FirstOrDefault(s => s.state.name == name).state
+                ?? machine.AddState(name, new Vector3(x, mirror ? -160 : -260));
+            state.motion = clip;
+            state.mirror = mirror;
+            state.tag = "BlockReaction";
+            var back = state.transitions.FirstOrDefault(t => t.destinationState == empty) ?? state.AddTransition(empty);
+            back.hasExitTime = true;
+            back.exitTime = 1f - 0.1f / clip.length;
+            back.hasFixedDuration = true;
+            back.duration = 0.1f;
+            EditorUtility.SetDirty(state);
+            EditorUtility.SetDirty(back);
         }
 
         private static void SetStationaryPose(AnimatorStateMachine machine, string name, AnimationClip clip, bool mirror, Vector3 position)

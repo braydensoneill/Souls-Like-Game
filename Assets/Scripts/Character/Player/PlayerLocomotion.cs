@@ -365,12 +365,11 @@ namespace BON
         private float GetGroundSpeed()
         {
             float amount = inputManager.moveAmount;
-            if (IsCrouching) return _crouchSpeed * amount;
-            if (WantsSprint)
-                return _sprintSpeed;
-            float speed = amount <= 0.5f ? _walkSpeed * (amount / 0.5f)
+            float speed = IsCrouching ? _crouchSpeed * amount
+                : WantsSprint ? _sprintSpeed
+                : amount <= 0.5f ? _walkSpeed * (amount / 0.5f)
                 : Mathf.Lerp(_walkSpeed, _movementSpeed, (amount - 0.5f) / 0.5f);
-            return speed;
+            return speed * playerAnimatorHandler.BlockSpeedMultiplier;
         }
 
         // Turns the player toward the crosshair and switches to camera-relative movement for _strafeDuration.
@@ -471,7 +470,8 @@ namespace BON
             bool planted = playerAttacker.IsAttacking;
             Vector3 local = planted ? Vector3.zero : myTransform.InverseTransformDirection(GetMovementInput());
             // Crouch speed even while the layer fades in or out, so the gait never races.
-            playerAnimatorHandler.UpdateCrouchPresentation(IsCrouching, local, planted ? 0f : _crouchSpeed * inputManager.moveAmount, Time.deltaTime);
+            float crouchSpeed = _crouchSpeed * inputManager.moveAmount * playerAnimatorHandler.BlockSpeedMultiplier;
+            playerAnimatorHandler.UpdateCrouchPresentation(IsCrouching, local, planted ? 0f : crouchSpeed, Time.deltaTime);
             if (planted)
             {
                 playerAnimatorHandler.StopLocomotionAnimation();

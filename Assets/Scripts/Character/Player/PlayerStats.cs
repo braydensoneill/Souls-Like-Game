@@ -9,7 +9,8 @@ namespace BON
         private PlayerManager playerManager;
         private PlayerAnimatorHandler animatorHandler;
 
-        [Range(0f, 1f)] [SerializeField] private float blockDamageReduction = 0.5f;
+        [Tooltip("Damage reduction for non-shield guards. Shields absorb the entire blocked hit.")]
+        [Range(0f, 0.99f)] [SerializeField] private float blockDamageReduction = 0.5f;
 
         [Header("Resource Bars")]
         public HealthBar health_Bar;
@@ -79,7 +80,9 @@ namespace BON
                 return;
 
             bool blocked = blockable && animatorHandler.CanBlockHit;
-            health_Current -= blocked ? _amount * (1f - blockDamageReduction) : _amount;
+            if (blocked)
+                _amount = animatorHandler.IsShieldGuard ? 0f : _amount * (1f - blockDamageReduction);
+            health_Current -= _amount;
 
             health_Bar.SetCurrentBarValue(health_Current);
 

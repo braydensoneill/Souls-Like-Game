@@ -162,7 +162,7 @@ class AnimationContracts(unittest.TestCase):
         sprint = motor.split('private bool WantsSprint =>')[1].split(';')[0]
         self.assertIn('!playerAttacker.IsAttacking', sprint)
         speed = motor.split('private float GetGroundSpeed()')[1].split('public void EnterStrafeMode()')[0]
-        self.assertIn('return speed;', speed)
+        self.assertIn('return speed * playerAnimatorHandler.BlockSpeedMultiplier;', speed)
         self.assertIn('_walkSpeed * (amount / 0.5f)', speed)
         stop = motor.split('public void StopForAttack()')[1].split('public void HandleMovement')[0]
         self.assertIn('playerManager.isGrounded && !playerManager.isAirborne ? 0f : velocity.y', stop)
@@ -180,6 +180,7 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn('Mathf.InverseLerp(_walkSpeed, _movementSpeed, speed)', animation)
         self.assertIn('local = local.normalized * gait;', animation)
         self.assertIn('bool planted = playerAttacker.IsAttacking;', animation)
+        self.assertNotIn('StopForAttack();', method(motor, 'HandleMovement'))
         self.assertIn('Vector3 local = planted ? Vector3.zero :', animation)
         self.assertRegex(animation, r'if \(planted\)\s*\{\s*playerAnimatorHandler.StopLocomotionAnimation\(\);\s*return;')
         self.assertLess(animation.index('StopLocomotionAnimation()'), animation.index('UpdateAnimatorValues('))
@@ -466,6 +467,25 @@ class AnimationContracts(unittest.TestCase):
         self.assertEqual(field(state, "m_MirrorParameterActive"), "0")
         self.assertEqual(field(state, "m_TimeParameterActive"), "0")
 
+    def test_shield_blocks_all_damage_without_skipping_reaction(self):
+        stats = (ASSETS / "Scripts/Character/Player/PlayerStats.cs").read_text()
+        damage = method(stats, "TakeHealthDamage")
+        self.assertIn("blockable && animatorHandler.CanBlockHit", damage)
+        self.assertIn("animatorHandler.IsShieldGuard ? 0f : _amount * (1f - blockDamageReduction)", damage)
+        self.assertLess(damage.index("animatorHandler.IsShieldGuard"), damage.index("health_Current -= _amount"))
+        self.assertRegex(damage, r"else if \(blocked\)\s+animatorHandler.PlayBlockReaction\(\);")
+
+    def test_block_impact_slows_without_stopping_movement(self):
+        handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
+        impact = method(handler, "PlayBlockReaction")
+        self.assertNotIn("StopForAttack", impact)
+        self.assertNotIn("StopLocomotionAnimation", impact)
+        self.assertIn("_blockSlowUntil = Time.time + _blockHitSlowDuration;", impact)
+        self.assertIn("BlockHitActive ? _blockHitSpeedMultiplier : 1f", handler)
+        multiplier = float(re.search(r"_blockHitSpeedMultiplier = ([\d.]+)f;", handler)[1])
+        self.assertGreater(multiplier, 0)
+        self.assertLess(multiplier, 0.5)
+
     def test_block_reactions_use_full_body_then_release_override(self):
         def states(layer):
             machine_id = re.search(r"fileID: (-?\d+)", field(self.layer(layer), "m_StateMachine"))[1]
@@ -474,6 +494,19 @@ class AnimationContracts(unittest.TestCase):
 
         guard = states("Guard Two-Handed")
         override = states("Override")
+        recovery = states("Guard Recovery")
+        mask_guid = re.search(r"guid: (\w+)", field(self.layer("Guard Recovery"), "m_Mask"))[1]
+        mask = Path(str(self.meta[mask_guid])[:-5]).read_text()
+        parts = bytes.fromhex(re.search(r"m_Mask: ([0-9a-fA-F]+)", mask)[1])
+        self.assertEqual(parts[12:20], bytes(8))  # Both legs remain under locomotion.
+        self.assertTrue(any(parts[20:28]))
+        for name in ("BlockReact", "BlockReact_Left", "ShieldReactLeft", "ShieldReactRight"):
+            full, upper = self.blocks[override[name]], self.blocks[recovery[name]]
+            self.assertEqual(field(full, "m_Tag"), "BlockReaction")
+            self.assertEqual(field(full, "m_Motion"), field(upper, "m_Motion"))
+            self.assertEqual(field(full, "m_Mirror"), field(upper, "m_Mirror"))
+            transition = self.blocks[re.search(r"m_Transitions:\s+- \{fileID: (-?\d+)", upper)[1]]
+            self.assertEqual(field(transition, "m_DstState"), "{fileID: " + recovery["Empty"] + "}")
         self.assertEqual(field(self.layer("Override"), "m_Mask"), "{fileID: 0}")
         self.assertEqual(field(self.layer("Override"), "m_DefaultWeight"), "1")
         for suffix, mirror in (("", "0"), ("_Left", "1")):
@@ -583,7 +616,7 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn("IsCrouching", [term.strip() for term in strafe.split("||")])
         speed = method(source, "GetGroundSpeed")
         self.assertIn("float amount = inputManager.moveAmount;", speed)
-        self.assertRegex(speed, r"if\s*\(IsCrouching\)\s*return _crouchSpeed \* amount;")
+        self.assertIn('IsCrouching ? _crouchSpeed * amount', speed)
         self.assertLess(speed.index("IsCrouching"), speed.index("WantsSprint"))
         self.assertIn("if (crouching) playerManager.isSprinting = false;", method(source, "SetCrouching"))
         animation = method(source, "UpdateLocomotionAnimation")
@@ -597,7 +630,8 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn("SetFloat(CrouchHorizontal, Mathf.Sin(gaitRadians) * amount,", presentation)
         self.assertIn("SetFloat(CrouchVertical, Mathf.Cos(gaitRadians) * amount,", presentation)
         self.assertIn("SetFloat(CrouchPlaybackSpeed, CrouchGaitRules.PlaybackSpeed(moveSpeed, amount, authored))", presentation)
-        self.assertIn("UpdateCrouchPresentation(IsCrouching, local, planted ? 0f : _crouchSpeed * inputManager.moveAmount,", animation)
+        self.assertIn("float crouchSpeed = _crouchSpeed * inputManager.moveAmount * playerAnimatorHandler.BlockSpeedMultiplier;", animation)
+        self.assertIn("UpdateCrouchPresentation(IsCrouching, local, planted ? 0f : crouchSpeed,", animation)
         state = self.layer_default_state("Crouch Locomotion")
         self.assertEqual(field(state, "m_SpeedParameter"), "CrouchPlaybackSpeed")
         self.assertEqual(field(state, "m_SpeedParameterActive"), "1")
