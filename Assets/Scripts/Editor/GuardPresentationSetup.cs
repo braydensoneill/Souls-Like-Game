@@ -41,7 +41,7 @@ namespace BON.Editor
                 layers.Insert(layers.FindIndex(l => l.name == "Override"), new AnimatorControllerLayer
                 {
                     name = recovery.name, stateMachine = recovery, defaultWeight = 1f, syncedLayerIndex = -1,
-                    avatarMask = AssetDatabase.LoadAssetAtPath<AvatarMask>("Assets/Data/Animations/Controllers and Masks/Masks/Charge Upper Body.mask")
+                    avatarMask = controller.layers.First(l => l.name == "Guard Two-Handed").avatarMask
                 });
                 controller.layers = layers.ToArray();
             }

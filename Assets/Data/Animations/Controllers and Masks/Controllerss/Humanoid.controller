@@ -2843,7 +2843,7 @@ AnimatorController:
   - serializedVersion: 5
     m_Name: Guard Recovery
     m_StateMachine: {fileID: 2463991925761101648}
-    m_Mask: {fileID: 31900000, guid: 88fe97fde9e909449ba29daf4a3e23f1, type: 2}
+    m_Mask: {fileID: 31900000, guid: 75184e633a8a25d439ce828ca0dae9fa, type: 2}
     m_Motions: []
     m_Behaviours: []
     m_BlendingMode: 0

@@ -486,7 +486,14 @@ class AnimationContracts(unittest.TestCase):
         self.assertGreater(multiplier, 0)
         self.assertLess(multiplier, 0.5)
 
-    def test_block_reactions_use_full_body_then_release_override(self):
+    def test_block_reactions_use_arms_only_from_impact_to_recovery(self):
+        handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
+        impact = method(handler, "PlayBlockReaction")
+        self.assertIn('CrossFadeInFixedTime("Guard Recovery." + state', impact)
+        self.assertNotIn('Override', impact)
+        self.assertEqual(field(self.layer("Guard Recovery"), "m_Mask"),
+                         field(self.layer("Guard Two-Handed"), "m_Mask"))
+
         def states(layer):
             machine_id = re.search(r"fileID: (-?\d+)", field(self.layer(layer), "m_StateMachine"))[1]
             return {field(self.blocks[i], "m_Name"): i for i in
@@ -573,29 +580,18 @@ class AnimationContracts(unittest.TestCase):
                 self.assertTrue(values)
                 self.assertTrue(all(math.isfinite(float(v)) for v in values))
 
-    def test_stationary_guards_use_full_body_below_reactions(self):
+    def test_stationary_full_body_layer_stays_disabled(self):
+        handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
+        self.assertNotIn('Stationary Guard', handler)
         layer = self.layer("Stationary Guard")
-        self.assertEqual(field(layer, "m_Mask"), "{fileID: 0}")
         self.assertEqual(field(layer, "m_DefaultWeight"), "0")
-        layers = self.blocks["9100000"]
-        self.assertLess(layers.index("m_Name: Guard Two-Handed"), layers.index("m_Name: Stationary Guard"))
-        self.assertLess(layers.index("m_Name: Stationary Guard"), layers.index("m_Name: Override"))
-        machine = self.blocks[re.search(r"fileID: (-?\d+)", field(layer, "m_StateMachine"))[1]]
-        states = {field(self.blocks[i], "m_Name"): self.blocks[i] for i in
-                  re.findall(r"m_State: \{fileID: (-?\d+)\}", machine)}
-        for name, clip in (("Hold", "TH_Block_Humanoid"), ("Hold_Left", "TH_Block_Humanoid"),
-                           ("ShieldLeft", "Block_Shield_Left"), ("ShieldRight", "Block_Shield_Right")):
-            path, data = self.referenced_clip(states[name])
-            self.assertEqual(path.stem, clip)
-            self.assertEqual(field(data, "m_LoopTime"), "1")
-            self.assertEqual(field(states[name], "m_Mirror"), "1" if name == "Hold_Left" else "0")
 
     def test_guard_blend_reaches_endpoints_and_selects_invisible_pose_immediately(self):
         source = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
         update = method(source, "UpdateGuardPresentation")
         self.assertRegex(update, r"float blend\s*=\s*Mathf.Max\(0f,\s*delta\)\s*/\s*Mathf.Max\(0.01f,\s*_guardBlendTime\)")
-        self.assertIn("_stationaryGuardHash != 0 && inputManager.moveAmount <= 0.01f", update)
-        for layer in ("_guardRightLayer", "_guardLeftLayer", "_guardTwoHandLayer", "_stationaryGuardLayer"):
+        self.assertNotIn("moveAmount", update)
+        for layer in ("_guardRightLayer", "_guardLeftLayer", "_guardTwoHandLayer"):
             self.assertRegex(update, rf"BlendGuard\({layer},[^;]+,\s*blend\);")
         blend = method(source, "BlendGuard")
         self.assertIn("Mathf.MoveTowards(animator.GetLayerWeight(layer), active ? 1f : 0f, blend)", blend)

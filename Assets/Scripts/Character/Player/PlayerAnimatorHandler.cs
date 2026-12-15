@@ -57,11 +57,9 @@ namespace BON
         [Range(0.01f, 1f)] [SerializeField] private float _blockHitSpeedMultiplier = 0.2f;
         private float _blockSlowUntil;
         private int _guardRecoveryLayer = -1;
-        private int _pendingRecovery;
         private bool BlockHitActive => Time.time < _blockSlowUntil;
         public float BlockSpeedMultiplier => BlockHitActive ? _blockHitSpeedMultiplier : 1f;
         private int _guardRightLayer = -1, _guardLeftLayer = -1, _guardTwoHandLayer = -1;
-        private int _stationaryGuardLayer = -1, _stationaryGuardHash;
         private int _guardRightHash, _guardLeftHash;
         private BlockingHand _guardHand;
         private BlockingHand _shieldHand;
@@ -160,7 +158,6 @@ namespace BON
             _guardRightLayer = animator.GetLayerIndex("Guard Right");
             _guardLeftLayer = animator.GetLayerIndex("Guard Left");
             _guardTwoHandLayer = animator.GetLayerIndex("Guard Two-Handed");
-            _stationaryGuardLayer = animator.GetLayerIndex("Stationary Guard");
             _guardRecoveryLayer = animator.GetLayerIndex("Guard Recovery");
             int legacyGuard = animator.GetLayerIndex("Upper Body");
             if (legacyGuard >= 0 && _guardRightLayer >= 0 && _guardLeftLayer >= 0)
@@ -248,9 +245,6 @@ namespace BON
             int layer = isLeft ? _guardLeftLayer : _guardRightLayer;
             if (layer < 0 || _weaponSlots == null) return;
             float weight = animator.GetLayerWeight(layer);
-            // The stationary clip already places the arm. Dual shields still need separation.
-            if (_stationaryGuardLayer >= 0 && _guardHand != BlockingHand.Both)
-                weight *= 1f - animator.GetLayerWeight(_stationaryGuardLayer);
             if (weight <= 0.001f) return;
             AnimatorStateInfo state = animator.IsInTransition(layer)
                 ? animator.GetNextAnimatorStateInfo(layer) : animator.GetCurrentAnimatorStateInfo(layer);
@@ -351,12 +345,6 @@ namespace BON
             _shieldHand = rightShield && (hand == BlockingHand.Right || hand == BlockingHand.Both) ? BlockingHand.Right
                 : leftShield && (hand == BlockingHand.Left || hand == BlockingHand.Both) ? BlockingHand.Left
                 : BlockingHand.None;
-            string stationary = pose == BlockingHand.TwoHanded
-                ? (mirrored ? "Stationary Guard.Hold_Left" : "Stationary Guard.Hold")
-                : _shieldHand == BlockingHand.Right ? "Stationary Guard.ShieldRight"
-                : _shieldHand == BlockingHand.Left ? "Stationary Guard.ShieldLeft"
-                : null;
-            SelectGuardState(_stationaryGuardLayer, stationary, ref _stationaryGuardHash);
             if (hand != BlockingHand.None) ClearAttackCharge();
             if (hand == BlockingHand.Right || hand == BlockingHand.Both)
                 SelectGuardState(_guardRightLayer, rightShield ? "Guard Right.Shield" : "Guard Right.Weapon", ref _guardRightHash);
@@ -369,7 +357,6 @@ namespace BON
 
         public void PlayBlockReaction()
         {
-            if (_jumpOverrideLayer < 0) return;
             string state;
             if (_guardHand == BlockingHand.TwoHanded)
                 state = _mirroredGuard ? "BlockReact_Left" : "BlockReact";
@@ -380,24 +367,9 @@ namespace BON
             else return;
 
             _blockSlowUntil = Time.time + _blockHitSlowDuration;
-            if (_guardRecoveryLayer >= 0) animator.Play("Guard Recovery.Empty", _guardRecoveryLayer, 0f);
-            _pendingRecovery = Animator.StringToHash("Guard Recovery." + state);
-            animator.CrossFadeInFixedTime("Override." + state, 0.05f, _jumpOverrideLayer, 0f);
-        }
-
-        private void UpdateBlockRecovery()
-        {
-            if (_pendingRecovery == 0 || BlockHitActive || animator.IsInTransition(_jumpOverrideLayer)) return;
-            var reaction = animator.GetCurrentAnimatorStateInfo(_jumpOverrideLayer);
-            if (reaction.IsTag("BlockReaction"))
-            {
-                if (inputManager.moveAmount <= 0.01f) return;
-                // Continue at the same point rather than replaying the impact on the arms.
-                if (_guardRecoveryLayer >= 0)
-                    animator.Play(_pendingRecovery, _guardRecoveryLayer, reaction.normalizedTime);
-                animator.CrossFadeInFixedTime("Override.Empty", 0.06f, _jumpOverrideLayer, 0f);
-            }
-            _pendingRecovery = 0;
+            // Keep the head and spine on locomotion from the first frame of impact.
+            if (_guardRecoveryLayer >= 0)
+                animator.CrossFadeInFixedTime("Guard Recovery." + state, 0.05f, _guardRecoveryLayer, 0f);
         }
 
         private void SelectGuardState(int layer, string state, ref int previous)
@@ -424,14 +396,11 @@ namespace BON
         {
             _guardHand = BlockingHand.None;
             _shieldHand = BlockingHand.None;
-            _stationaryGuardHash = 0;
-            _pendingRecovery = 0;
             _blockSlowUntil = 0f;
             SetGuardAngles(0f, 0f);
             if (animator == null) return;
             if (_guardRecoveryLayer >= 0 && animator.enabled && animator.GetCurrentAnimatorStateInfo(_guardRecoveryLayer).IsTag("BlockReaction"))
                 animator.Play("Guard Recovery.Empty", _guardRecoveryLayer, 0f);
-            if (_stationaryGuardLayer >= 0) animator.SetLayerWeight(_stationaryGuardLayer, 0f);
             if (_guardRightLayer >= 0) animator.SetLayerWeight(_guardRightLayer, 0f);
             if (_guardLeftLayer >= 0) animator.SetLayerWeight(_guardLeftLayer, 0f);
             if (_guardTwoHandLayer >= 0) animator.SetLayerWeight(_guardTwoHandLayer, 0f);
@@ -444,12 +413,10 @@ namespace BON
                 ClearGuardPresentation();
                 return;
             }
-            UpdateBlockRecovery();
             float blend = Mathf.Max(0f, delta) / Mathf.Max(0.01f, _guardBlendTime);
             BlendGuard(_guardRightLayer, _guardHand == BlockingHand.Right || _guardHand == BlockingHand.Both, blend);
             BlendGuard(_guardLeftLayer, _guardHand == BlockingHand.Left || _guardHand == BlockingHand.Both, blend);
             BlendGuard(_guardTwoHandLayer, _guardHand == BlockingHand.TwoHanded, blend);
-            BlendGuard(_stationaryGuardLayer, _stationaryGuardHash != 0 && inputManager.moveAmount <= 0.01f, blend);
             float both = _guardTwoHandLayer >= 0 ? animator.GetLayerWeight(_guardTwoHandLayer) : 0f;
             float right = _guardRightLayer >= 0 ? animator.GetLayerWeight(_guardRightLayer) : 0f;
             float left = _guardLeftLayer >= 0 ? animator.GetLayerWeight(_guardLeftLayer) : 0f;
