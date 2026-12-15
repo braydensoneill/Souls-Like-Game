@@ -303,7 +303,7 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn('Physics.Raycast(_probeOrigin, _input.normalized', air)
         self.assertIn('HandleAirControl(delta);', motor)
 
-    def test_combat_buttons_route_by_intent_and_block_jump_rolls(self):
+    def test_combat_buttons_route_by_intent_and_block_or_crouch_jump_rolls(self):
         source = (ASSETS / "Scripts/Input/InputManager.cs").read_text()
         weapon = source.split('private void HandleWeaponInput(float _delta)')[1].split('private void HandleQuickSlotInput')[0]
         self.assertIn('ResolveAttackHand(rightKind, leftKind)', weapon)
@@ -311,8 +311,10 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn('if (hand == AttackHand.Left) playerAttacker.HandleLBAction(timer_RB_Input);', weapon)
         self.assertNotIn('timer_LB_Input +=', source)
         self.assertNotIn('HandleWeaponSpecial', weapon)
-        self.assertIn('if (input_Jump && block != BlockingHand.None)', weapon)
-        self.assertIn('playerLocomotion.ClearBufferedJump();', weapon)
+        dodge = weapon.split('if (input_Jump && (playerLocomotion.IsCrouching || block != BlockingHand.None))')[1].split('}', 1)[0]
+        self.assertIn('input_Jump = false;', dodge)
+        self.assertIn('flag_Roll = true;', dodge)
+        self.assertIn('playerLocomotion.ClearBufferedJump();', dodge)
         self.assertIn('_attackInputWeapon != weapon || _attackInputHand != hand', weapon)
         self.assertIn('_discardAttackUntilRelease', weapon)
         sprint = source.split('private void HandleSprintInput()')[1].split('private void ResetAttackInput')[0]
@@ -572,8 +574,12 @@ class AnimationContracts(unittest.TestCase):
                 self.assertTrue(values)
                 self.assertTrue(all(math.isfinite(float(v)) for v in values))
 
-    def test_stationary_full_body_layer_stays_disabled(self):
+    def test_stationary_guard_borrows_crouch_idle_without_forcing_crouch(self):
         handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
+        presentation = method(handler, "UpdateCrouchPresentation")
+        self.assertIn('stationaryGuard = _guardHand != BlockingHand.None && localMovement.sqrMagnitude == 0f;', presentation)
+        self.assertRegex(presentation, r'active = \(crouching \|\| stationaryGuard\) && !playerStats.isDead &&\s*!playerManager.isAirborne && !animator.GetBool\("isInteracting"\)')
+        self.assertNotIn('SetCrouching(', presentation)
         self.assertNotIn('Stationary Guard', handler)
         layer = self.layer("Stationary Guard")
         self.assertEqual(field(layer, "m_DefaultWeight"), "0")
@@ -1097,7 +1103,7 @@ class AnimationContracts(unittest.TestCase):
         for statement in ('ResetAttackInput(true);', 'playerAttacker.ClearBufferedAttack();',
                           'input_CriticalAttack = false;', 'playerAttacker.TryParryFromGuard();', 'return;'):
             self.assertIn(statement, parry)
-        self.assertLess(weapon.index('if (input_Jump && block != BlockingHand.None)'), weapon.index('playerAttacker.TryParryFromGuard();'))
+        self.assertLess(weapon.index('flag_Roll = true;'), weapon.index('playerAttacker.TryParryFromGuard();'))
         self.assertLess(weapon.index('playerAttacker.TryParryFromGuard();'), weapon.index('playerAttacker.HandleBufferedAttack();'))
         attacker = (ASSETS / "Scripts/Character/Player/PlayerAttacker.cs").read_text()
         action = attacker.split('public bool TryParryFromGuard()')[1].split('public void SetBlockingHand')[0]

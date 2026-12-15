@@ -436,7 +436,10 @@ namespace BON
         public void UpdateCrouchPresentation(bool crouching, Vector3 localMovement, float moveSpeed, float delta)
         {
             if (_crouchLayer < 0) return;
-            bool active = crouching && !playerStats.isDead && !playerManager.isAirborne && !animator.GetBool("isInteracting");
+            // Borrow crouch idle under the guard without changing the collider or movement speed.
+            bool stationaryGuard = _guardHand != BlockingHand.None && localMovement.sqrMagnitude == 0f;
+            bool active = (crouching || stationaryGuard) && !playerStats.isDead &&
+                !playerManager.isAirborne && !animator.GetBool("isInteracting");
             // One gait at a time: the gait parameters point straight at a single clip and
             // the leg twist (LateUpdate) turns its stride toward the real travel direction.
             float amount = Mathf.Clamp01(new Vector2(localMovement.x, localMovement.z).magnitude);

@@ -299,9 +299,9 @@ namespace BON
             if (parryRequested) playerAttacker.SetBlockingHand(block);
             else playerAttacker.SetBlockingHand(attackHeld || attackReleased ? BlockingHand.None : block);
 
-            // Guard intent also permits buffered dodges while an action temporarily
-            // lowers the guard. In the air this only queues the existing landing roll.
-            if (input_Jump && block != BlockingHand.None)
+            // Crouching uses the same dodge as guarding. Guard intent still works
+            // while an action temporarily lowers the guard or queues a landing roll.
+            if (input_Jump && (playerLocomotion.IsCrouching || block != BlockingHand.None))
             {
                 input_Jump = false;
                 flag_Roll = true;
