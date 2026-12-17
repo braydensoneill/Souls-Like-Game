@@ -1,0 +1,15 @@
+{
+    "servers": {
+        "blender": {
+            "type": "stdio",
+            "command": "${userHome}/.local/bin/uvx.exe",
+            "args": ["mcp-for-blender@2.6.7"],
+            "env": {
+                "BLENDER_HOST": "127.0.0.1",
+                "BLENDER_PORT": "9876",
+                "BLENDER_MCP_SAFE_MODE": "1",
+                "DISABLE_TELEMETRY": "true"
+            }
+        }
+    }
+}
