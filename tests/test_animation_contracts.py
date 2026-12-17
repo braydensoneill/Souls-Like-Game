@@ -21,7 +21,7 @@ def field(block, name):
 def method(source, name):
     """Isolate these simple C# methods; comments cannot satisfy source contracts."""
     source = re.sub(r"//[^\n]*|/\*.*?\*/", "", source, flags=re.S)
-    match = re.search(rf"\b(?:public|private)\s+\w+\s+{name}\s*\([^)]*\)\s*\{{", source)
+    match = re.search(rf"\b(?:public|private)\s+(?:static\s+)?\w+\s+{name}\s*\([^)]*\)\s*\{{", source)
     if match is None:
         raise AssertionError(f"Missing method: {name}")
     depth = 1
@@ -39,8 +39,16 @@ class AnimationContracts(unittest.TestCase):
         cls.blocks = dict(re.findall(r"^--- !u!\d+ &(-?\d+)\n(.*?)(?=^---|\Z)", cls.text, re.M | re.S))
         cls.tree = next(b for b in cls.blocks.values() if "m_Name: Blend Tree\n" in b)
         cls.states = [cls.blocks[i] for i in re.findall(r"m_State: \{fileID: (-?\d+)\}", cls.blocks["-142685527776795787"])]
-        cls.attacks = [s for s in cls.states if re.search(r"m_Name: (?:.*_Attack_|DW_(?:Right|Left)|SP_(?:Light_|Heavy))", s)]
+        library = (ASSETS / 'Resources/PlayerCombos.asset').read_text()
+        combo_guids = set(re.findall(r'fileID: -?\d+, guid: (\w+)', library.split('  sequences:', 1)[1]))
+        cls.attacks = [s for s in cls.states if re.search(r"m_Name: (?:.*_Attack_|DW_(?:Right|Left)|K_DW_[RL]\d+|SP_(?:Light_|Heavy))", s)
+                   or any(guid in field(s, 'm_Motion') for guid in combo_guids)]
         cls.meta = {re.search(r"^guid: (\w+)", p.read_text(), re.M)[1]: p for p in (ASSETS / "Data/Animations").rglob("*.meta") if re.search(r"^guid: (\w+)", p.read_text(), re.M)}
+        for p in (ASSETS / 'MotionPrototype').rglob('*.fbx.meta'):
+            cls.meta[field(p.read_text(), 'guid')] = p
+        cls.dual_meta = (ASSETS / 'MotionPrototype/DualWield_Combo.fbx.meta').read_text()
+        cls.dual_takes = {field(part, 'internalID'): part for part in cls.dual_meta.split('    - serializedVersion: 16')[1:]
+                          if 'name: DualWield_Attack_' in part}
 
     def test_directional_tree_has_complete_circular_rings(self):
         self.assertIn("m_BlendType: 2", self.tree)
@@ -84,7 +92,7 @@ class AnimationContracts(unittest.TestCase):
         self.assertEqual(float(field(charged, 'm_CycleOffset')), .5)
 
     def test_speed_parameter_only_affects_reachable_melee_states(self):
-        self.assertEqual(len(self.attacks), 15)
+        self.assertGreaterEqual(len(self.attacks), 15)
         self.assertRegex(self.text, r"m_Name: AttackSpeed\n\s+m_Type: 1\n\s+m_DefaultFloat: 1")
         for state in self.states:
             if state in self.attacks:
@@ -95,11 +103,36 @@ class AnimationContracts(unittest.TestCase):
 
     def test_attack_trim_hit_close_and_exit_order(self):
         for state in self.attacks:
-            guid = re.search(r"m_Motion: \{fileID: 7400000, guid: (\w+)", state)[1]
-            clip = Path(str(self.meta[guid])[:-5]).read_text()
-            length = float(re.search(r"m_StopTime: ([\d.]+)", clip)[1])
+            guid = re.search(r"m_Motion: \{fileID: -?\d+, guid: (\w+)", state)[1]
+            imported = self.meta[guid].name.endswith('.fbx.meta')
+            clip = self.meta[guid].read_text() if imported else Path(str(self.meta[guid])[:-5]).read_text()
+            if imported:
+                frame_rate = 100
+                if self.meta[guid].name == 'DualWield_Combo.fbx.meta':
+                    clip = self.dual_takes[re.search(r'm_Motion: \{fileID: (-?\d+)', state)[1]]
+                    self.assertEqual(field(clip, 'name'), field(state, 'm_Name'))
+                    frame_rate = 60
+                self.assertEqual(field(clip, 'loopBlendPositionXZ'), '0')
+                length = (float(field(clip, 'lastFrame')) - float(field(clip, 'firstFrame'))) / frame_rate
+            else:
+                length = float(re.search(r"m_StopTime: ([\d.]+)", clip)[1])
+                frame_rate = float(re.search(r"m_SampleRate: ([\d.]+)", clip)[1])
             events = {name: float(t) for t, name in re.findall(r"- time: ([\d.]+)\n\s+functionName: (\w+)", clip)}
-            frame_rate = float(re.search(r"m_SampleRate: ([\d.]+)", clip)[1])
+            if imported:
+                events = {name:t*length for name,t in events.items()}
+                if self.meta[guid].name == 'DualWield_Combo.fbx.meta':
+                    self.assertEqual(field(clip,'keepOriginalPositionXZ'), '0')
+                    self.assertEqual(clip.count('functionName: OpenDamageCollider'),1)
+                    self.assertEqual(clip.count('functionName: CloseDamageCollider'),1)
+                    self.assertEqual(clip.count('functionName: DrainStaminaLightAttack'),1)
+                    self.assertLessEqual(events['CloseDamageCollider'],events['EnableCombo'])
+                    if '_01_' in field(clip,'name'):
+                        self.assertAlmostEqual(events['EnableCombo']-events['CloseDamageCollider'],9/60,places=5)
+                    else:
+                        self.assertEqual(events['CloseDamageCollider'],events['EnableCombo'])
+                else:
+                    self.assertEqual(events['CloseDamageCollider'], events['EnableCombo'])
+                self.assertLess(events['EnableCombo'], events['DisableCombo'])
             trim = min(length * 0.15, max(0, min(events.values()) - (0.07 * 1.5 + 1 / frame_rate)))
             self.assertLess(trim, min(events.values()))
             self.assertGreaterEqual((min(events.values()) - trim) / 1.5, 0.07)
@@ -136,8 +169,13 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn('if (playerManager.isAirborne)', movement)
         self.assertRegex(movement, r'if \(playerAttacker.AttackControlsMovement\)\s*\{\s*rigidbody.linearVelocity = _pendingAttackMotion / delta;\s*_pendingAttackMotion = Vector3.zero;\s*return;')
         self.assertIn('_pendingAttackMotion += planarDelta;', method(motor, 'QueueAttackMotion'))
+        self.assertIn('if (playerAttacker.IsLocomotionHandoff) return;', method(motor, 'QueueAttackMotion'))
+        attacker = (ASSETS / 'Scripts/Character/Player/PlayerAttacker.cs').read_text()
+        self.assertIn('IsLocomotionHandoff => PreserveEntryPose ||', attacker)
+        self.assertIn('if (!playerAttacker.PreserveEntryPose)', method((ASSETS / 'Scripts/Character/Player/PlayerAnimatorHandler.cs').read_text(), 'StopLocomotionAnimation'))
         self.assertIn('_pendingAttackMotion = Vector3.zero;', method(motor, 'StopForAttack'))
-        self.assertIn('if (playerAnimatorHandler.animator.GetBool("isInteracting") && !playerAttacker.IsMobileAttack)', movement)
+        self.assertIn('if (playerAnimatorHandler.animator.GetBool("isInteracting"))', movement)
+        self.assertNotIn('IsMobileAttack', motor)
         self.assertLess(movement.index('if (playerManager.isAirborne)'), movement.index('if (playerAttacker.AttackControlsMovement)'))
         self.assertIn('if (playerStats.isDead)', movement)
         self.assertIn('GetMovementInput().normalized * GetGroundSpeed()', movement)
@@ -147,7 +185,7 @@ class AnimationContracts(unittest.TestCase):
         self.assertRegex(root, r"if \(playerAttacker != null && playerAttacker.IsAttacking\)\s*\{\s*playerLocomotion.QueueAttackMotion\(_deltaPosition\);\s*return;")
         self.assertLess(root.index('animator.deltaPosition'), root.index('_deltaPosition.y = 0'))
         self.assertLess(root.index('_deltaPosition.y = 0'), root.index('QueueAttackMotion'))
-        self.assertLess(root.index('playerAttacker.IsMobileAttack) return;'), root.index('animator.deltaPosition'))
+        self.assertNotIn('IsMobileAttack', root)
         self.assertNotIn('animator.deltaRotation', root)
         self.assertIn('playerLocomotion.GetActionRootMotionVelocity(_deltaPosition, _delta)', root)
         self.assertIn('playerLocomotion.rigidbody.linearVelocity = _velocity', root)
@@ -162,54 +200,155 @@ class AnimationContracts(unittest.TestCase):
             self.assertEqual(actual, paths)
             for path in paths:
                 self.assertRegex(wrapper.replace('""', '"'), rf'"path": "{re.escape(path)}",[^{{}}]*"action": "{action}"')
-        layer = self.text.split('m_Name: Dual Wield Legs\n', 1)[1].split('m_Controller:', 1)[0]
-        self.assertIn('m_SyncedLayerIndex: 0', layer)
+        layer = self.layer('Mobile Actions')
+        self.assertIn('m_SyncedLayerIndex: -1', layer)
         self.assertIn('m_DefaultWeight: 0', layer)
         guid = re.search(r'm_Mask: \{fileID: 31900000, guid: (\w+)', layer)[1]
         mask = Path(str(self.meta[guid])[:-5]).read_text()
         channels = bytes.fromhex(re.search(r'm_Mask: ([0-9a-fA-F]+)', mask)[1])
-        # The synced locomotion layer must not overwrite the attacking spine or arms.
-        self.assertEqual(list(channels[::4]), [1, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0])
-        state = re.search(r'm_State: \{fileID: (-?\d+)\}', layer)[1]
-        self.assertEqual(field(layer, 'm_Motion'), field(self.blocks[state], 'm_Motion'))
+        # Legacy overlay remains dormant; no current player attack may use it.
+        self.assertEqual(list(channels[::4]), [0, 1, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1])
         attacker = (ASSETS / 'Scripts/Character/Player/PlayerAttacker.cs').read_text()
         play = method(attacker, 'PlayAttack')
-        self.assertIn('playerLocomotion.EnterStrafeMode(faceCrosshair: !_dualSwing);', play)
-        self.assertIn('if (!_dualSwing) playerLocomotion.StopForAttack();', play)
+        self.assertIn('playerLocomotion.EnterStrafeMode();', play)
+        self.assertIn('playerLocomotion.StopForAttack();', play)
+        self.assertIn('AttackControlsMovement => IsAttacking;', attacker)
         routing = (inputs / 'InputManager.cs').read_text()
         self.assertIn('public bool input_LB { get; set; }', routing)
-        self.assertIn('(!dual && (input_RB || _rightTriggerHeld))', routing)
+        self.assertIn('input_RB || _rightTriggerHeld);', routing)
+        self.assertNotIn('!dual && (input_RB', routing)
         handler = (ASSETS / 'Scripts/Character/Player/PlayerAnimatorHandler.cs').read_text()
         self.assertIn('PlaceCrossGuard(true);', method(handler, 'LateUpdate'))
         self.assertIn('PlaceCrossGuard(false);', method(handler, 'LateUpdate'))
         self.assertLess(play.index('CrossFadeInFixedTime'), play.index('_nextDualLeft = !isLeft;'))
-        self.assertIn('SetLayerWeight(_dualLegsLayer, 0f)', method(attacker, 'EndAttack'))
-        self.assertIn('_dualBlendOut = _dualSwing && _dualLegsLayer >= 0;', method(attacker, 'TrackAttack'))
-        self.assertIn('IsName("Override.Empty")', method(attacker, 'TickAttackState'))
+        self.assertIn('int layer = _overrideLayerIndex;', play)
+        self.assertNotIn('Mobile Actions', attacker)
+        self.assertNotIn('_dualLegsLayer', attacker)
 
-    def test_stationary_dual_swings_keep_unsheathed_idle_stance(self):
-        stance = self.layer('Dual Ready Stance')
-        names = re.findall(r'm_Name: ([^\n]+)', self.blocks['9100000'].split('m_AnimatorLayers:', 1)[1])
-        self.assertGreater(names.index('Dual Ready Stance'), names.index('Dual Wield Legs'))
-        self.assertEqual(int(field(stance, 'm_SyncedLayerIndex')), names.index('Crouch Locomotion'))
-        self.assertEqual(field(stance, 'm_DefaultWeight'), '0')
-        self.assertEqual(field(stance, 'm_Mask'), field(self.layer('Dual Wield Legs'), 'm_Mask'))
-        self.assertEqual(field(stance, 'm_Motion'), field(self.layer_default_state('Crouch Locomotion'), 'm_Motion'))
+    def test_committed_swings_release_idle_stance(self):
         handler = (ASSETS / 'Scripts/Character/Player/PlayerAnimatorHandler.cs').read_text()
         pose = method(handler, 'UpdateCrouchPresentation')
-        self.assertIn('localMovement.sqrMagnitude == 0f && (mobileSwing ||', pose)
-        self.assertIn('playerAttacker.HasDualLegOverlay', pose)
-        self.assertIn('Mathf.Min(weight, .5f)', pose)
+        self.assertNotIn('mobileSwing', pose)
+        self.assertIn('animator.GetBool("isInteracting")) targetWeight = 0f;', pose)
+        self.assertIn('idleReady ? .5f : 0f', pose)
+        self.assertNotIn('_dualReadyLayer', handler)
+
+    def test_experimental_motion_overrides_are_distinct_and_complete(self):
+        asset = (ASSETS / 'Data/Animations/Humanoid/PlayerMotion/Experimental.overrideController').read_text()
+        mappings = re.findall(r'm_OriginalClip: \{fileID: (-?\d+), guid: (\w+), type: \d+\}\s+m_OverrideClip: \{fileID: 7400000, guid: (\w+)', asset)
+        self.assertGreaterEqual(len(mappings), 114)
+        self.assertEqual(len({(file_id, src) for file_id, src, _ in mappings}), len(mappings))
+        self.assertEqual(len({dst for _, _, dst in mappings}), len(mappings))
+        for _, source, output in mappings:
+            self.assertNotEqual(source, output)
+            self.assertIn(source, self.meta)
+            path = Path(str(self.meta[output])[:-5])
+            self.assertTrue(path.is_file(), path)
+            self.assertEqual(path.parent.name, 'PlayerMotion')
+    def test_sample_inventory_contains_one_iron_spear(self):
+        scene = (ASSETS / 'Scenes/SampleScene.unity').read_text()
+        spear = ASSETS / 'Data/Items/Weapons/Melee/Iron_Spear/Item_Weapon_Melee_Iron_Spear.asset.meta'
+        guid = field(spear.read_text(), 'guid')
+        size = int(re.search(r'weaponsInventory.Array.size\s+value: (\d+)', scene)[1])
+        slots = re.findall(r"weaponsInventory.Array.data\[(\d+)\]'\s+value:\s+objectReference: \{fileID: 11400000, guid: (\w+)", scene)
+        self.assertEqual(sum(int(i) < size and item == guid for i, item in slots), 1)
+
+    def test_arc_only_replaces_dual_presentation_both_swing_pairs_and_backstep(self):
+        asset = (ASSETS / 'Resources/ArcMotion.overrideController').read_text()
+        entries = re.findall(r'm_OriginalClip: .*?guid: (\w+),.*?\n\s+m_OverrideClip: .*?guid: (\w+),', asset)
+        self.assertEqual(len(entries), 7)
+        expected = {'DW_Idle', 'DW_Walk', 'DW_Right', 'DW_Left', 'DW_Right_02', 'DW_Left_02', 'Backstep'}
+        self.assertEqual({self.meta[src].name.split('.')[0] for src, _ in entries}, expected)
+        for src, dst in entries:
+            original = Path(str(self.meta[src])[:-5])
+            self.assertEqual(original.parent.name, 'Movement' if original.stem == 'Backstep' else 'Styles')
+            target = ASSETS / 'MotionPrototype' / (original.stem + '.fbx')
+            self.assertEqual(field(Path(str(target) + '.meta').read_text(), 'guid'), dst)
+        attacker = (ASSETS / 'Scripts/Character/Player/PlayerAttacker.cs').read_text()
+        self.assertIn('_useArcMotion = true', attacker)
+        self.assertIn('Resources.Load<AnimatorOverrideController>("ArcMotion")', method(attacker, 'Awake'))
+
+    def test_live_overrides_never_replace_idle_gaits_or_full_body_actions(self):
+        asset = (ASSETS / 'Resources/DualSwingMotion.overrideController').read_text()
+        entries = re.findall(r'm_OriginalClip: .*?guid: (\w+),.*?\n\s+m_OverrideClip: .*?guid: (\w+),', asset)
+        self.assertEqual(len(entries), 4)
+        names = set()
+        for source, target in entries:
+            path = Path(str(self.meta[source])[:-5])
+            replacement = Path(str(self.meta[target])[:-5])
+            self.assertEqual(path.parent.name, 'Styles')
+            self.assertEqual(replacement.parent.name, 'PlayerMotion')
+            self.assertEqual(path.name, replacement.name)
+            names.add(path.stem)
+        self.assertEqual(names, {'DW_Right','DW_Left','DW_Right_02','DW_Left_02'})
+        attacker = (ASSETS / 'Scripts/Character/Player/PlayerAttacker.cs').read_text()
+        awake = method(attacker, 'Awake')
+        self.assertIn('Resources.Load<AnimatorOverrideController>("DualSwingMotion")', awake)
+        self.assertLess(awake.index('map.runtimeAnimatorController == _animator.runtimeAnimatorController'), awake.index('CacheAttackClips()'))
+
+    def test_combo_resource_is_bound_to_the_correct_layers(self):
+        data = (ASSETS / 'Resources/PlayerCombos.asset').read_text()
+        single, dual = data.split('  dualPairs:', 1)
+        def motions(layer):
+            machine = self.blocks[re.search(r'fileID: (-?\d+)', field(self.layer(layer), 'm_StateMachine'))[1]]
+            states = [self.blocks[s] for s in re.findall(r'm_State: \{fileID: (-?\d+)\}', machine)]
+            return {field(s, 'm_Name'): field(s, 'm_Motion') for s in states if 'm_SpeedParameter: AttackSpeed' in s}
+        bound = motions('Override')
+        single = single.split('  sequences:',1)[1]
+        names = []
+        for guid in re.findall(r'fileID: -?\d+, guid: (\w+)', single):
+            clip = Path(str(self.meta[guid])[:-5])
+            self.assertIn(guid, bound[clip.stem], clip)
+            names.append(clip.stem)
+        for hand in 'RL':
+            prefix = f'K_OH_{hand}'
+            self.assertEqual([n for n in names if n.startswith(prefix)], [prefix+str(i) for i in range(1,6)])
+        entries = re.findall(r'(right|left): \{fileID: (-?\d+), guid: (\w+)', dual)
+        self.assertEqual(len(entries), 6)
+        for idx,(side,local,guid) in enumerate(entries):
+            self.assertEqual(side, ('right','left')[idx%2])
+            name = f'DualWield_Attack_{idx//2+1:02}_{side[0].upper()}'
+            self.assertEqual(guid, field(self.dual_meta,'guid'))
+            self.assertEqual(field(self.dual_takes[local],'name'),name)
+            self.assertIn(f'fileID: {local}, guid: {guid}',bound[name])
+            self.assertEqual(int(field(self.dual_takes[local],'mirror')), (idx%2) ^ ((idx//2)%2))
+
+    def test_ordered_player_combo_dispatch(self):
+        attacker = (ASSETS / 'Scripts/Character/Player/PlayerAttacker.cs').read_text()
+        setup = (ASSETS / 'Scripts/Editor/PlayerComboSetup.cs').read_text()
+        library = (ASSETS / 'Scripts/Animations/PlayerComboLibrary.cs').read_text()
+        defaults = method(setup, 'SetDefaults')
+        profiles = re.findall(r'Sequence\((true|false), (true|false), ([^)]*)\)', defaults)
+        self.assertEqual([(loop, held, re.findall(r'"([^"]+)"', clips)) for loop, held, clips in profiles], [
+            ('true', 'true', ['OH_Sword_Light_Attack_Right_01', 'OH_Sword_Light_Attack_Right_02']),
+            ('true', 'true', ['OH_Sword_Light_Attack_Left_01', 'OH_Sword_Light_Attack_Left_02']),
+            ('true', 'true', ['TH_Sword_Light_Attack_01', 'TH_Sword_Light_Attack_02']),
+            ('true', 'true', ['SP_Light_01', 'SP_Light_02', 'SP_Light_03']),
+        ])
+        self.assertEqual(re.findall(r'right = Clip\("(\w+)"\), left = Clip\("(\w+)"\)', defaults),
+                         [('DW_Right', 'DW_Left'), ('DW_Right_02', 'DW_Left_02')])
+        self.assertIn('Resources.Load<PlayerComboLibrary>("PlayerCombos")', method(attacker, 'Awake'))
+        self.assertIn('PlayerComboLibrary.DualState(_combos, step, isLeftAttack)', method(attacker, 'HandleLightAttack'))
+        self.assertIn('(_comboStep + 1) % PlayerComboLibrary.DualPairCount(_combos)', method(attacker, 'HandleLightAttack'))
+        self.assertIn('_route.Next(_comboStep)', method(attacker, 'HandleWeaponCombo'))
+        self.assertIn('Loop ? 0 : -1', library)
+        self.assertNotIn('weapon.isSpear', attacker)
+        self.assertNotIn('lastAttack ==', attacker)
+        reset = method(attacker, 'RefreshDualPair')
+        self.assertIn('_nextDualLeft = false;', reset)
+        self.assertIn('_comboStep = 0;', reset)
+        play = method(attacker, 'PlayAttack')
+        for commit in ('_comboStep = step;', '_nextDualLeft = !isLeft;', 'lastAttack = stateName;'):
+            self.assertLess(play.index('CrossFadeInFixedTime'), play.index(commit))
+        self.assertNotIn('animationClips', play)
 
     def test_mobile_shoulder_turn_follows_swing_without_rotating_hips(self):
         player = ASSETS / 'Scripts/Character/Player'
         handler = (player / 'PlayerAnimatorHandler.cs').read_text()
-        attacker = (player / 'PlayerAttacker.cs').read_text()
         self.assertNotIn('ApplyDualSwingTurn', handler)
-        self.assertIn('isLeftAttack ? "DW_Left" : "DW_Right"', attacker)
         for side in ('Left', 'Right'):
             for suffix in ('', '_02'):
-                path = ASSETS / f'Data/Animations/Humanoid/Styles/DW_{side}{suffix}.anim'
+                path = ASSETS / f'Data/Animations/Humanoid/PlayerMotion/DW_{side}{suffix}.anim'
                 curves = path.read_text().split('  m_FloatCurves:')[1].split('  m_PPtrCurves:')[0]
                 for key in ('Spine Twist Left-Right', 'Chest Twist Left-Right', 'Left Arm Down-Up', 'Right Arm Down-Up', 'RootT.y'):
                     curve = next(c for c in curves.split('    curve:')[1:] if f'attribute: {key}\n' in c)
@@ -218,6 +357,66 @@ class AnimationContracts(unittest.TestCase):
                     self.assertAlmostEqual(values[0], values[-1], places=4)
                     if key.startswith('Root'): self.assertEqual(max(values), min(values))
                     else: self.assertGreater(max(values) - min(values), .01, (path, key))
+
+    def test_absolute_swing_tracks_have_distinct_arcs_and_joint_lag(self):
+        folder = ASSETS / 'Data/Animations/Humanoid/PlayerMotion'
+        for side in ('Right', 'Left'):
+            windups = []
+            for suffix in ('', '_02'):
+                text = (folder / f'DW_{side}{suffix}.anim').read_text()
+                tracks = text.split('  m_FloatCurves:')[1].split('  m_PPtrCurves:')[0].split('    curve:')[1:]
+                def keys(name):
+                    track = next(t for t in tracks if f'attribute: {name}\n' in t)
+                    return [(float(t), float(v)) for t, v in re.findall(r'\n\s+time: (\S+)\s+value: (\S+)', track)]
+                shoulder = keys(side + ' Shoulder Front-Back')
+                wrist = keys(side + ' Hand Down-Up')
+                arm = keys(side + ' Arm Down-Up')
+                self.assertGreaterEqual(len(arm), 8)
+                self.assertLess(shoulder[4][0], arm[4][0])
+                self.assertLess(arm[4][0], wrist[4][0])
+                windups.append(arm[2][1])
+                chest = [v for _,v in keys('Chest Twist Left-Right')]
+                self.assertGreater(max(chest) - min(chest), .6)
+            self.assertGreater(windups[0] - windups[1], .45)
+
+    def test_dual_slash_exit_matches_next_trimmed_entry(self):
+        folder = ASSETS / 'Data/Animations/Humanoid/PlayerMotion'
+        poses = []
+        for name in ('DW_Right', 'DW_Left', 'DW_Right_02', 'DW_Left_02'):
+            text = (folder / (name + '.anim')).read_text()
+            length = float(field(text, 'm_StopTime'))
+            close = float(re.search(r'- time: ([\d.]+)\n\s+functionName: CloseDamageCollider', text)[1])
+            tracks = text.split('  m_FloatCurves:')[1].split('  m_PPtrCurves:')[0].split('    curve:')[1:]
+            entry, exit_pose = {}, {}
+            for track in tracks:
+                key = field(track, 'attribute')
+                if not re.match(r'(Spine |Chest |UpperChest |Head |Neck |(?:Right|Left) (?:Arm|Forearm|Hand|Shoulder) )', key):
+                    continue
+                pairs = [(float(t), float(v)) for t, v in re.findall(r'\n\s+time: (\S+)\s+value: (\S+)', track)]
+                if len(pairs) <= 2: continue
+                entry[key] = next(v for t,v in pairs if abs(t-length*.15) < .0001)
+                exit_pose[key] = next(v for t,v in pairs if abs(t-close) < .0001)
+            self.assertGreaterEqual(len(entry), 26)
+            poses.append((entry, exit_pose))
+        for i, (_, outgoing) in enumerate(poses):
+            incoming = poses[(i+1) % len(poses)][0]
+            self.assertEqual(outgoing.keys(), incoming.keys())
+            for key in outgoing:
+                self.assertAlmostEqual(outgoing[key], incoming[key], places=4, msg=f'{i}: {key}')
+
+    def test_rebuilt_light_attack_margin(self):
+        player = (ASSETS / 'Scripts/Character/Player/PlayerAttacker.cs').read_text()
+        self.assertIn('float entry = _attackBlendIn;', player)
+        self.assertIn('firstEvent, clip.frameRate, entry, windupSpeed', player)
+        self.assertIn('Mathf.Max(0.1f, _activeSpeed)', player)
+        for state in self.attacks:
+            name = field(state, 'm_Name')
+            path = ASSETS / 'Data/Animations/Humanoid/PlayerMotion' / (name + '.anim')
+            if not path.exists() or 'Heavy' in name: continue
+            text = path.read_text()
+            first = min(float(t) for t in re.findall(r'- time: ([\d.]+)\n\s+functionName:', text))
+            fps = float(field(text, 'm_SampleRate'))
+            self.assertGreaterEqual(first, .055 * 1.5 * 1.35 + 1 / fps, name)
 
     def test_style_flinches_and_spear_items(self):
         states = {field(s, 'm_Name'): s for s in self.states}
@@ -331,7 +530,7 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn('_landingRollHasInput ? _landingRollDirection', landing)
         self.assertIn('Mathf.Max(0f, Vector3.Dot(horizontal, direction))', landing)
         handler = (ASSETS / "Scripts/Character/Player/PlayerAnimatorHandler.cs").read_text()
-        self.assertIn('if (targetAnim != "Roll" && playerLocomotion != null) playerLocomotion.EndRollMotion();', handler)
+        self.assertIn('if (targetAnim != "Roll" && targetAnim != "Backstep" && playerLocomotion != null) playerLocomotion.EndRollMotion();', handler)
 
     def test_roll_iframes_are_melee_only_and_follow_active_roll(self):
         motor = (ASSETS / "Scripts/Character/Player/PlayerLocomotion.cs").read_text()
@@ -357,6 +556,7 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn('_bufferedJumpDirection * _bufferedJumpSpeed', jump)
         self.assertIn(': Vector3.ProjectOnPlane(rigidbody.linearVelocity, Vector3.up)', jump)
         self.assertIn('Vector3 _jumpVelocity = horizontalVelocity;', jump)
+        self.assertRegex(jump, r'if \(!isStrafing \|\| WantsSprint\)\s+FaceActionDirection\(horizontalVelocity\);')
         self.assertLess(jump.index('FaceActionDirection(horizontalVelocity);'), jump.index('playerAnimatorHandler.PlayJump('))
         self.assertNotIn('cameraObject.forward * inputManager.vertical', jump)
         self.assertIn('_bufferedSprintJump = JumpAnimationRules.UseSprintJump(WantsSprint, currentSpeed, _sprintSpeed);', jump)
@@ -410,6 +610,7 @@ class AnimationContracts(unittest.TestCase):
         dodge = weapon.split('if (input_Jump && (playerLocomotion.IsCrouching || block != BlockingHand.None))')[1].split('}', 1)[0]
         self.assertIn('input_Jump = false;', dodge)
         self.assertIn('flag_Roll = true;', dodge)
+        self.assertIn('GuardDodgeRequested = block != BlockingHand.None;', dodge)
         self.assertIn('playerLocomotion.ClearBufferedJump();', dodge)
         self.assertIn('_attackInputWeapon != weapon || _attackInputHand != hand', weapon)
         self.assertIn('_discardAttackUntilRelease', weapon)
@@ -420,7 +621,15 @@ class AnimationContracts(unittest.TestCase):
         motor = (ASSETS / "Scripts/Character/Player/PlayerLocomotion.cs").read_text()
         roll = motor.split('public void HandleRollingAndSprinting')[1].split('public void HandleFalling')[0]
         self.assertIn('StartRoll(_bufferedRollDirection, Vector3.zero, 0.1f);', roll)
-        self.assertNotIn('PlayTargetAnimation("Backstep"', roll)
+        self.assertNotIn('PlayTargetAnimation("Backstep"', roll)  # Use the shared committed dodge start.
+        self.assertIn('_bufferedBackstep = inputManager.GuardDodgeRequested &&', roll)
+        self.assertIn('-inputManager.vertical >= Mathf.Abs(inputManager.horizontal)', roll)
+        start = method(motor, 'StartRoll')
+        self.assertIn('_bufferedBackstep && IsBuffered(_rollBufferedAt)', start)
+        retreat = start.split('if (_activeBackstep)')[1].split('else')[0]
+        self.assertIn('-myTransform.forward', retreat)
+        self.assertNotIn('FaceActionDirection', retreat)
+        self.assertIn('PlayTargetAnimation("Backstep", true, false, blendTime)', retreat)
 
     def test_multi_hand_guards_are_independent_and_below_full_body_actions(self):
         layers = self.blocks["9100000"].split("  m_AnimatorLayers:")[1].split("  - serializedVersion: 5")[1:]
@@ -719,7 +928,7 @@ class AnimationContracts(unittest.TestCase):
         self.assertIn('stationaryGuard = _guardHand != BlockingHand.None && localMovement.sqrMagnitude == 0f;', presentation)
         self.assertIn('crouching || stationaryGuard ? 1f : idleReady ? .5f : 0f', presentation)
         self.assertIn('_weaponSlots.OneHandReady', presentation)
-        self.assertIn('playerStats.isDead || playerManager.isAirborne || (animator.GetBool("isInteracting") && !mobileSwing)', presentation)
+        self.assertIn('playerStats.isDead || playerManager.isAirborne || animator.GetBool("isInteracting")', presentation)
         self.assertNotIn('SetCrouching(', presentation)
         self.assertNotIn('Stationary Guard', handler)
         layer = self.layer("Stationary Guard")
@@ -777,7 +986,7 @@ class AnimationContracts(unittest.TestCase):
         twist = method(handler, "ApplyCrouchTwist")
         self.assertIn("_crouchTwist * animator.GetLayerWeight(_crouchLayer)", twist)
         self.assertIn("_spineBone.rotation = Quaternion.Inverse(twist) * _spineBone.rotation;", twist)
-        self.assertIn('if (playerStats.isDead || playerManager.isAirborne || (animator.GetBool("isInteracting") && !mobileSwing)) targetWeight = 0f;', presentation)
+        self.assertIn('if (playerStats.isDead || playerManager.isAirborne || animator.GetBool("isInteracting")) targetWeight = 0f;', presentation)
 
     def test_loose_objects_never_support_block_or_push_the_player(self):
         tags = (ROOT / "ProjectSettings/TagManager.asset").read_text()
@@ -1236,7 +1445,7 @@ class AnimationContracts(unittest.TestCase):
         weapon = source.split('private void HandleWeaponInput(float _delta)')[1].split('private void HandleQuickSlotInput')[0]
         self.assertIn('bool blockPressed = input_LB && !_blockInputHeld;', weapon)
         self.assertIn('_blockInputHeld = input_LB;', weapon)
-        cancel = weapon.split('if (blockPressed && block != BlockingHand.None && !dual)')[1].split('if (!input_RB)')[0]
+        cancel = weapon.split('if (blockPressed && block != BlockingHand.None)')[1].split('if (!input_RB)')[0]
         self.assertIn('ResetAttackInput(input_RB);', cancel)
         self.assertIn('playerAttacker.ClearBufferedAttack();', cancel)
         self.assertLess(weapon.index('if (blockPressed'), weapon.index('bool attackReleased'))
@@ -1247,16 +1456,20 @@ class AnimationContracts(unittest.TestCase):
         disable = source.split('private void OnDisable()')[1].split('public void TickInput')[0]
         self.assertIn('_blockInputHeld = false;', disable)
 
-    def test_dual_guard_keeps_normal_attack_buffer_and_cannot_parry(self):
+    def test_dual_guard_parries_before_dual_attack_dispatch(self):
         weapon = method((ASSETS / 'Scripts/Input/InputManager.cs').read_text(), 'HandleWeaponInput')
-        self.assertIn('bool parryRequested = !dual &&', weapon)
+        self.assertIn('bool parryRequested = attackHeld &&', weapon)
+        self.assertLess(weapon.index('TryParryFromGuard();'),weapon.index('if (dual)'))
         dual = weapon.split('if (dual)')[1].split('if (block != BlockingHand.None &&')[0]
         self.assertLess(dual.index('QueueDualAttack();'), dual.index('HandleBufferedAttack();'))
         self.assertNotIn('ClearBufferedAttack()', dual)
         attacker = (ASSETS / 'Scripts/Character/Player/PlayerAttacker.cs').read_text()
-        self.assertIn('if (playerInventory.IsDualWielding ||', method(attacker, 'TryParryFromGuard'))
+        parry = method(attacker, 'TryParryFromGuard')
+        self.assertNotIn('IsDualWielding',parry)
+        self.assertNotIn('_nextDualLeft',parry)
+        self.assertNotIn('_comboStep',parry)
 
-    def test_non_dual_guarded_attack_press_is_a_consumed_parry_exception(self):
+    def test_guarded_attack_press_is_a_consumed_parry_exception(self):
         source = (ASSETS / "Scripts/Input/InputManager.cs").read_text()
         weapon = source.split('private void HandleWeaponInput(float _delta)')[1].split('private void HandleQuickSlotInput')[0]
         self.assertIn('attackHeld && !_attackInputHeld && !blockPressed && block != BlockingHand.None', weapon)

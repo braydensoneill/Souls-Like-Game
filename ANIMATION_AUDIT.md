@@ -1,5 +1,7 @@
 # Player animation audit — Unity 6000.7.0f1
 
+This is the pre-rebuild baseline. The old sprinting dual attacks described here have been retired. For the current full-body attack sets, see [Fivefold](Motion/Kestrel/README.md).
+
 ## Using the new assets
 
 - The 26 editable Humanoid clips live under `Assets/Data/Animations/Humanoid/Styles`. They are already wired into the Humanoid controller. No runtime generation or purchased package is required.

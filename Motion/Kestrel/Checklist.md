@@ -1,0 +1,144 @@
+# Player clip checklist
+
+Checked = authored in Kestrel, not a visual sign-off. Unchecked = still inherited. References are not proof that a state is reachable.
+
+- [ ] `Backstab_Stab`
+- [ ] `Backstab_Stabbed`
+- [ ] `Backstab_Stabbed_Getup`
+- [x] `Backstep`
+- [ ] `Block_Shield_Left`
+- [ ] `Block_Shield_Left_Raised`
+- [ ] `Block_Shield_Right`
+- [ ] `Block_Shield_Right_Raised`
+- [ ] `Core_OH_Run_B_01_rootM`
+- [ ] `Core_OH_Run_BL_01_rootM`
+- [ ] `Core_OH_Run_BR_01_rootM`
+- [ ] `Core_OH_Run_F_01_rootM`
+- [ ] `Core_OH_Run_FL_01_rootM`
+- [ ] `Core_OH_Run_FR_01_rootM`
+- [ ] `Core_OH_Run_L_01_rootM`
+- [ ] `Core_OH_Run_R_01_rootM`
+- [ ] `Core_OH_Walk_B_01_rootM`
+- [ ] `Core_OH_Walk_BL_01_rootM`
+- [ ] `Core_OH_Walk_BR_01_rootM`
+- [ ] `Core_OH_Walk_F_01_rootM`
+- [ ] `Core_OH_Walk_FL_01_rootM`
+- [ ] `Core_OH_Walk_FR_01_rootM`
+- [ ] `Core_OH_Walk_L_01_rootM`
+- [ ] `Core_OH_Walk_R_01_rootM`
+- [ ] `Core_TH_Run_B_01_rootM`
+- [ ] `Core_TH_Run_BL_01_rootM`
+- [ ] `Core_TH_Run_BR_01_rootM`
+- [ ] `Core_TH_Run_F_01_rootM`
+- [ ] `Core_TH_Run_FL_01_rootM`
+- [ ] `Core_TH_Run_FR_01_rootM`
+- [ ] `Core_TH_Run_L_01_rootM`
+- [ ] `Core_TH_Run_R_01_rootM`
+- [ ] `Core_TH_Sprint_F_01_rootM`
+- [ ] `Core_TH_Walk_B_01_rootM`
+- [ ] `Core_TH_Walk_BL_01_rootM`
+- [ ] `Core_TH_Walk_BR_01_rootM`
+- [ ] `Core_TH_Walk_F_01_rootM`
+- [ ] `Core_TH_Walk_FL_01_rootM`
+- [ ] `Core_TH_Walk_FR_01_rootM`
+- [ ] `Core_TH_Walk_L_01_rootM`
+- [ ] `Core_TH_Walk_R_01_rootM`
+- [ ] `Crouch_Idle_Humanoid`
+- [ ] `Crouch_Strafe_Left_Humanoid`
+- [ ] `Crouch_Strafe_Right_Humanoid`
+- [ ] `Crouch_Walk_Backward`
+- [ ] `Crouch_Walk_Forward_Humanoid`
+- [ ] `Damage_01`
+- [ ] `Dead_01`
+- [ ] `DualWield_Attack_01_L` — supplied dual combo (active)
+- [ ] `DualWield_Attack_01_R` — supplied dual combo (active)
+- [ ] `DualWield_Attack_02_L` — supplied dual combo (active)
+- [ ] `DualWield_Attack_02_R` — supplied dual combo (active)
+- [ ] `DualWield_Attack_03_L` — supplied dual combo (active)
+- [ ] `DualWield_Attack_03_R` — supplied dual combo (active)
+- [ ] `DW_Draw`
+- [ ] `DW_Flinch`
+- [ ] `DW_Guard`
+- [x] `DW_Idle`
+- [x] `DW_Left`
+- [x] `DW_Left_02`
+- [x] `DW_Right`
+- [x] `DW_Right_02`
+- [ ] `DW_Run`
+- [ ] `DW_Sheathe`
+- [ ] `DW_Sprint`
+- [x] `DW_Walk`
+- [ ] `Falling`
+- [ ] `Getup`
+- [ ] `Idle`
+- [ ] `Jump`
+- [x] `K_DW_L1`
+- [x] `K_DW_L2`
+- [x] `K_DW_L3`
+- [x] `K_DW_L4`
+- [x] `K_DW_L5`
+- [x] `K_DW_R1`
+- [x] `K_DW_R2`
+- [x] `K_DW_R3`
+- [x] `K_DW_R4`
+- [x] `K_DW_R5`
+- [x] `K_OH_L1`
+- [x] `K_OH_L2`
+- [x] `K_OH_L3`
+- [x] `K_OH_L4`
+- [x] `K_OH_L5`
+- [x] `K_OH_R1`
+- [x] `K_OH_R2`
+- [x] `K_OH_R3`
+- [x] `K_OH_R4`
+- [x] `K_OH_R5`
+- [ ] `Land`
+- [ ] `Light Attack Charge Preview`
+- [ ] `OH_Heavy_Attack_01`
+- [ ] `OH_Idle_01`
+- [ ] `OH_Sword_Light_Attack_Left_01`
+- [ ] `OH_Sword_Light_Attack_Left_02`
+- [ ] `OH_Sword_Light_Attack_Right_01`
+- [ ] `OH_Sword_Light_Attack_Right_02`
+- [ ] `Open_Chest`
+- [ ] `Parry_Parried`
+- [ ] `Parry_Parry_Left`
+- [ ] `Parry_Parry_Right`
+- [ ] `Parry_Stab`
+- [ ] `Parry_Stabbed`
+- [ ] `Parry_Stabbed_Getup`
+- [ ] `Pickup`
+- [ ] `Roll`
+- [ ] `Run Forward`
+- [ ] `Shrug`
+- [ ] `Sleep`
+- [ ] `SP_Charge`
+- [ ] `SP_Draw`
+- [ ] `SP_Flinch`
+- [ ] `SP_Guard`
+- [ ] `SP_Heavy`
+- [ ] `SP_Idle`
+- [ ] `SP_Light_01`
+- [ ] `SP_Light_02`
+- [ ] `SP_Light_03`
+- [ ] `SP_Parry`
+- [ ] `SP_Run`
+- [ ] `SP_Sheathe`
+- [ ] `SP_Sprint`
+- [ ] `SP_Walk`
+- [ ] `Spell_Heal`
+- [ ] `Sprint Forward`
+- [ ] `straight_sword_oh_equip_L_01`
+- [ ] `straight_sword_oh_equip_L_02`
+- [ ] `straight_sword_oh_equip_R_01`
+- [ ] `straight_sword_oh_equip_R_02`
+- [ ] `straight_sword_oh_guard_block_01`
+- [ ] `straight_sword_oh_guard_idle_01`
+- [ ] `straight_sword_th_equip_02`
+- [ ] `TH_Block_Humanoid`
+- [ ] `TH_Block_React_Humanoid`
+- [ ] `TH_Idle_01`
+- [ ] `TH_Sword_Light_Attack_01`
+- [ ] `TH_Sword_Light_Attack_02`
+- [ ] `Upright Hop`
+- [ ] `Walk Forward`

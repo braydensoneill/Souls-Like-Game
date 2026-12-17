@@ -1,0 +1,445 @@
+Path	Clip	ReferencedByPlayer	Seconds	FPS	Loop	RootCurves	Import	Events
+Assets/Data/Animations/Humanoid/Actions/Getup.anim	Getup	True	2.7	60	False	True	native	
+Assets/Data/Animations/Humanoid/Actions/Open_Chest.anim	Open_Chest	True	4.466667	60	False	True	native	
+Assets/Data/Animations/Humanoid/Actions/Pickup.anim	Pickup	True	2.733334	60	False	True	native	
+Assets/Data/Animations/Humanoid/Actions/Shrug.anim	Shrug	True	1.4	60	False	True	native	
+Assets/Data/Animations/Humanoid/Actions/Sleep.anim	Sleep	True	1.683333	60	True	True	native	
+Assets/Data/Animations/Humanoid/Actions/Standing Jump 1.anim	Standing Jump 1	False	2.416667	60	False	False	native	
+Assets/Data/Animations/Humanoid/Actions/X Bot@Standing Jump.fbx	mixamo.com	False	0.6666667	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Attacks/Magic/Spell_Heal.anim	Spell_Heal	True	2.083333	60	False	True	native	SuccessfullyCastSpell@1.166667;EnableCombo@1.666667;DisableCombo@2.083333
+Assets/Data/Animations/Humanoid/Attacks/Melee/Backstab/Backstab_Death.anim	Backstab_Death	False	3	30	False	True	native	AwardGoldOnDeath@0;RagdollModeOn@0
+Assets/Data/Animations/Humanoid/Attacks/Melee/Backstab/Backstab_Stab.anim	Backstab_Stab	True	3.166667	30	False	True	native	
+Assets/Data/Animations/Humanoid/Attacks/Melee/Backstab/Backstab_Stabbed.anim	Backstab_Stabbed	True	3.333333	30	False	True	native	TakeCriticalDamageAnimationEvent@2.166667
+Assets/Data/Animations/Humanoid/Attacks/Melee/Backstab/Backstab_Stabbed_Getup.anim	Backstab_Stabbed_Getup	True	2.833334	30	False	True	native	
+Assets/Data/Animations/Humanoid/Attacks/Melee/Light Attack Charge Preview.anim	Light Attack Charge Preview	True	1.433333	30	False	True	native	
+Assets/Data/Animations/Humanoid/Attacks/Melee/OH_Heavy_Attack_01.anim	OH_Heavy_Attack_01	True	1.5	60	False	True	native	OpenDamageCollider@0.5;CanRotate@0.5;DrainStaminaHeavyAttack@0.6666667;StopRotation@0.6666667;CloseDamageCollider@1;EnableCombo@1;DisableCombo@1.483333
+Assets/Data/Animations/Humanoid/Attacks/Melee/OH_Sword_Light_Attack_Left_01.anim	OH_Sword_Light_Attack_Left_01	True	1.433333	30	False	True	native	OpenDamageCollider@0.3333333;CanRotate@0.3333333;DrainStaminaLightAttack@0.5;StopRotation@0.5;CloseDamageCollider@0.8333333;EnableCombo@0.8333333;DisableCombo@1.333333
+Assets/Data/Animations/Humanoid/Attacks/Melee/OH_Sword_Light_Attack_Left_02.anim	OH_Sword_Light_Attack_Left_02	True	1.533333	30	False	True	native	OpenDamageCollider@0.3333333;CanRotate@0.3333333;StopRotation@0.5;DrainStaminaLightAttack@0.5;CloseDamageCollider@0.8333333;EnableCombo@0.8333333;DisableCombo@1.333333
+Assets/Data/Animations/Humanoid/Attacks/Melee/OH_Sword_Light_Attack_Right_01.anim	OH_Sword_Light_Attack_Right_01	True	1.433333	30	False	True	native	OpenDamageCollider@0.3333333;CanRotate@0.3333333;DrainStaminaLightAttack@0.5;StopRotation@0.5;CloseDamageCollider@0.8333333;EnableCombo@0.8333333;DisableCombo@1.333333
+Assets/Data/Animations/Humanoid/Attacks/Melee/OH_Sword_Light_Attack_Right_02.anim	OH_Sword_Light_Attack_Right_02	True	1.533333	30	False	True	native	OpenDamageCollider@0.3333333;CanRotate@0.3333333;StopRotation@0.5;DrainStaminaLightAttack@0.5;CloseDamageCollider@0.8333333;EnableCombo@0.8333333;DisableCombo@1.333333
+Assets/Data/Animations/Humanoid/Attacks/Melee/Parry/Parry_Death.anim	Parry_Death	False	2.666667	30	False	True	native	AwardGoldOnDeath@2.4
+Assets/Data/Animations/Humanoid/Attacks/Melee/Parry/Parry_Parried.anim	Parry_Parried	True	2.666667	30	False	True	native	EnableCanBeRiposted@0.06666667;DisableCanBeRiposted@2
+Assets/Data/Animations/Humanoid/Attacks/Melee/Parry/Parry_Parry_Left.anim	Parry_Parry_Left	True	1	30	False	True	native	EnableIsParrying@0;DisableIsParrying@0.5
+Assets/Data/Animations/Humanoid/Attacks/Melee/Parry/Parry_Parry_Right.anim	Parry_Parry_Right	True	1	30	False	True	native	EnableIsParrying@0;DisableIsParrying@0.5
+Assets/Data/Animations/Humanoid/Attacks/Melee/Parry/Parry_Stab.anim	Parry_Stab	True	3.833333	30	False	True	native	
+Assets/Data/Animations/Humanoid/Attacks/Melee/Parry/Parry_Stabbed.anim	Parry_Stabbed	True	4	30	False	True	native	TakeCriticalDamageAnimationEvent@2.166667
+Assets/Data/Animations/Humanoid/Attacks/Melee/Parry/Parry_Stabbed_Getup.anim	Parry_Stabbed_Getup	True	2.833333	30	False	True	native	
+Assets/Data/Animations/Humanoid/Attacks/Melee/TBD_OH_Sword_Light_Attack_Right_01.anim	TBD_OH_Sword_Light_Attack_Right_01	False	0.8166667	60	False	True	native	DisableCombo@0;OpenRightDamageCollider@0.2333333;DrainStaminaLightAttack@0.3;CloseRightHandDamageCollider@0.3333333;EnableCombo@0.3333333;DisableCombo@0.5833333
+Assets/Data/Animations/Humanoid/Attacks/Melee/TBD_OH_Sword_Light_Attack_Right_02.anim	TBD_OH_Sword_Light_Attack_Right_02	False	0.9166667	60	False	True	native	DisableCombo@0.25;CloseRightHandDamageCollider@0.5;EnableCombo@0.5;DrainStaminaLightAttack@0.5333334;OpenRightDamageCollider@0.5833333;DisableCombo@0.9166667
+Assets/Data/Animations/Humanoid/Attacks/Melee/TH_Block.anim	TH_Block	False	1.833333	60	False	False	native	
+Assets/Data/Animations/Humanoid/Attacks/Melee/TH_Block_Humanoid.anim	TH_Block_Humanoid	True	1.833333	60	True	True	native	
+Assets/Data/Animations/Humanoid/Attacks/Melee/TH_Block_React.anim	TH_Block_React	False	1.333333	60	False	False	native	
+Assets/Data/Animations/Humanoid/Attacks/Melee/TH_Block_React_Humanoid.anim	TH_Block_React_Humanoid	True	1.333333	60	False	True	native	
+Assets/Data/Animations/Humanoid/Attacks/Melee/TH_Sword_Light_Attack_01.anim	TH_Sword_Light_Attack_01	True	1.866667	30	False	True	native	OpenDamageCollider@0.5;CanRotate@0.5;DrainStaminaLightAttack@0.6666667;StopRotation@0.6666667;CloseDamageCollider@1;EnableCombo@1;DisableCombo@1.5
+Assets/Data/Animations/Humanoid/Attacks/Melee/TH_Sword_Light_Attack_02.anim	TH_Sword_Light_Attack_02	True	2.033334	30	False	True	native	OpenDamageCollider@0.4333333;CanRotate@0.4333333;DrainStaminaLightAttack@0.6;StopRotation@0.6;CloseDamageCollider@0.9333333;EnableCombo@0.9333333;DisableCombo@1.433333
+Assets/Data/Animations/Humanoid/Attacks/Shield/Block_Shield_Left.anim	Block_Shield_Left	True	1.383333	60	True	True	native	
+Assets/Data/Animations/Humanoid/Attacks/Shield/Block_Shield_Left_Raised.anim	Block_Shield_Left_Raised	True	1	60	True	True	native	
+Assets/Data/Animations/Humanoid/Attacks/Shield/Block_Shield_Right.anim	Block_Shield_Right	True	1.383333	60	True	True	native	
+Assets/Data/Animations/Humanoid/Attacks/Shield/Block_Shield_Right_Raised.anim	Block_Shield_Right_Raised	True	1	60	True	True	native	
+Assets/Data/Animations/Humanoid/Bundles/Backstab_Death.FBX	Backstab_Death	False	3	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Backstab_Getup.FBX	Backstab_Stabbed	False	2.833334	30	False	True	Human/KeyframeReduction	
+Assets/Data/Animations/Humanoid/Bundles/Backstab_Stab.FBX	Backstab_Stab	False	3.166667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Backstab_Stabbed.FBX	Backstab_Stabbed	False	3.333333	30	False	True	Human/KeyframeReduction	
+Assets/Data/Animations/Humanoid/Bundles/Block_Shield_Left.fbx	mixamo.com	False	2.533334	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Block_Shield_Left_New.fbx	mixamo.com	False	1.383333	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Block_Shield_Right.fbx	mixamo.com	False	2.533334	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Block_Shield_Right_New.fbx	mixamo.com	False	1.383333	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Bonfire_End.FBX	Bonfire_End	False	1.8	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Bonfire_Idle.FBX	Bonfire_Idle	False	3.333333	30	True	True	Human/KeyframeReduction	
+Assets/Data/Animations/Humanoid/Bundles/Bonfire_Ignite.FBX	Bonfire_Ignite	False	2.666667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Bonfire_Start.FBX	Bonfire_Start	False	1.166667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Falling.fbx	Falling	True	1.05	60	True	True	Human/KeyframeReduction	
+Assets/Data/Animations/Humanoid/Bundles/Getup.fbx	mixamo.com	False	2.7	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Idle_Generic.FBX	Idle_Generic	False	3.333333	30	True	True	Human/KeyframeReduction	
+Assets/Data/Animations/Humanoid/Bundles/Item_SoulHarvest.FBX	Item_SoulHarvest	False	2.666667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Jump Run.fbx	mixamo.com	False	0.9	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Jump Stand.fbx	mixamo.com	False	0.7833334	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Jump.fbx	mixamo.com	False	0.8166667	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Jump2.fbx	mixamo.com	False	0.6	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Land.fbx	mixamo.com	False	2	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/OH_Heavy_Attack_01.fbx	mixamo.com	False	1.5	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/OH_Right_Sword_Attack_01.fbx	mixamo.com	False	0.8166667	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/OH_Right_Sword_Attack_02.fbx	mixamo.com	False	0.9166667	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Open Chest.fbx	mixamo.com	False	4.466667	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Parry_Death.FBX	Parry_Death	False	2.666667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Parry_Parried.FBX	Parry_Parried	False	2.666667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Parry_Parry.FBX	Parry_Parry	False	1	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Parry_Stab.FBX	Parry_Stab	False	3.833333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Parry_Stabbed.FBX	Parry_Stabbed	False	4	30	False	True	Human/KeyframeReduction	
+Assets/Data/Animations/Humanoid/Bundles/Parry_Stabbed_Getup.FBX	Parry_Stabbed	False	2.833333	30	False	True	Human/KeyframeReduction	
+Assets/Data/Animations/Humanoid/Bundles/PickUp.fbx	mixamo.com	False	2.733334	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Potion_Drink.FBX	Potion_Drink	False	2.666667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Potion_Empty.FBX	Potion_Empty	False	2.166667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Roll.fbx	mixamo.com	False	1.066667	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Run Backward.fbx	mixamo.com	False	0.7833334	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Run Strafe Left.fbx	mixamo.com	False	0.6666667	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Run Strafe Right.fbx	mixamo.com	False	0.6666667	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Shrug.fbx	mixamo.com	False	1.4	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Sleep.fbx	mixamo.com	False	1.683333	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Spell Heal.fbx	mixamo.com	False	2.083333	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_hit_F_02	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_idle_01	False	2.666667	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_jumping_attack_01	False	1.466667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_heavy_attack_02	False	2.166667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_charged_attack_01	False	3.333333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_light_attack_01	False	1.433333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_hit_F_01	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_charged_attack_01_release	False	1.333333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_hit_B_02	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_run_02	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_jumping_attack_01	False	2.333333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_light_attack_02	False	1.533333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_back_step_01	False	1	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_charged_attack_02_release	False	1.333333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_hit_L_01	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_heavy_attack_02	False	1.866667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_running_attack_01	False	1.7	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_charged_attack_01	False	2.666667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_hit_R_01	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_back_step_attack_02_release	False	1.533333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_hit_B_01	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_back_step_attack_01_release	False	1.5	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_heavy_attack_01	False	2.166667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_back_step_02	False	1	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_back_step_attack_02_charge	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_back_step_attack_01_release	False	1.533333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_running_attack_01	False	1.433333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_back_step_attack_01	False	2.133333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_hit_F_01	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_hit_L_02	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_heavy_attack_01	False	1.866667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_idle_01	False	2.666667	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_run_02	False	0.6	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_light_attack_01	False	1.866667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_sprint_02	False	0.4333334	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_hit_R_02	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_hit_R_02	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_drop_attack_01	False	1.466667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_back_step_01	False	1	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_hit_R_01	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_back_step_attack_01_charge	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_charged_attack_01_charge	False	1.333333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_charged_attack_02	False	2.666667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_charged_attack_02_release	False	1.333333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_hit_B_01	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_charged_attack_02_charge	False	2	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_sprint_02	False	0.4333334	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_back_step_02	False	1	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_light_attack_02	False	2.033334	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_charged_attack_01_release	False	1.4	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_back_step_attack_01	False	2.133333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_hit_L_01	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_back_step_attack_02	False	2.133333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_charged_attack_02_charge	False	1.333333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_hit_L_02	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_charged_attack_01_charge	False	2	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_back_step_attack_01_charge	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_charged_attack_02	False	3.333333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_oh_hit_B_02	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0.fbx	straight_sword_th_hit_F_02	False	0.6	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_TH_Sprint_F_01_rootM	True	0.6	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_TH_Run_FL_01_rootM	True	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_TH_Run_L_01_rootM	True	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_TH_Run_BL_01_rootM	True	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_TH_Run_B_01_rootM	True	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_TH_Run_BR_01_rootM	True	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_TH_Run_R_01_rootM	True	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_TH_Run_FR_01_rootM	True	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_TH_Run_F_01_rootM	True	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_TH_Walk_FL_01_rootM	True	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_TH_Walk_L_01_rootM	True	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_TH_Walk_BL_01_rootM	True	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_TH_Walk_B_01_rootM	True	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_TH_Walk_BR_01_rootM	True	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_TH_Walk_R_01_rootM	True	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_TH_Walk_FR_01_rootM	True	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_TH_Walk_F_01_rootM	True	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_OH_Run_L_01_rootM	True	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_OH_Run_FL_01_rootM	True	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_OH_Run_BL_01_rootM	True	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_OH_Run_B_01_rootM	True	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_OH_Run_BR_01_rootM	True	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_OH_Run_R_01_rootM	True	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_OH_Run_FR_01_rootM	True	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_OH_Run_F_01_rootM	True	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_OH_Walk_FL_01_rootM	True	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_OH_Walk_L_01_rootM	True	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_OH_Walk_BL_01_rootM	True	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_OH_Walk_B_01_rootM	True	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_OH_Walk_BR_01_rootM	True	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_OH_Walk_R_01_rootM	True	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_OH_Walk_FR_01_rootM	True	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_OH_Walk_F_01_rootM	True	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.0_Locomotion.fbx	Core_OH_Sprint_F_01_rootM	False	0.6	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_guard_block_01	True	0.3666667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_equip_L_02	True	0.4333334	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_equip_L_01	True	0.4333334	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_equip_02	True	0.4333334	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_equip_R_02	True	0.4333334	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_equip_R_01	True	0.4333334	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_guard_idle_01	True	2	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_run_guard_F_01	False	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_walk_guard_F_01	False	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_walk_guard_BR_01	False	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	Core_TH_Roll_to_Run_F_01	False	0.9333334	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_walk_guard_R_01	False	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_guard_up_01	False	0.3333333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_death_01	False	2.133333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_walk_guard_R_01	False	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_walk_guard_F_01	False	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	Core_TH_Roll_to_Walk_F_01	False	1.033333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_walk_guard_BL_01	False	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_walk_guard_B_01	False	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	Core_OH_Roll_to_Idle_F_01	False	1.1	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_drop_attack_01	False	1.466667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_run_guard_BR_01	False	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_walk_guard_FL_01	False	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_jump_01	False	1.3	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_run_guard_BL_01	False	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_run_guard_B_01	False	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_run_guard_FL_01	False	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_guard_idle_01	False	2.666667	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	Core_TH_Roll_to_Idle_F_01	False	1.1	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_walk_guard_BL_01	False	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_run_guard_R_01	False	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_guard_break_01	False	1.333333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_walk_guard_L_01	False	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_run_guard_F_01	False	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_run_guard_R_01	False	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_drop_attack_02	False	1.466667	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_guard_down_01	False	0.3333333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_guard_block_01	False	0.3333333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_walk_guard_FL_01	False	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_run_guard_L_01	False	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_walk_guard_L_01	False	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_jump_01	False	1.3	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_guard_break_01	False	1.333333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_death_01	False	2.133333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_run_guard_FR_01	False	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_guard_up_01	False	0.3333333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_run_guard_B_01	False	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_guard_down_01	False	0.3333333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_walk_guard_BR_01	False	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_run_guard_FR_01	False	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	Core_OH_Roll_to_Walk_F_01	False	1.033333	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_walk_guard_FR_01	False	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_run_guard_BL_01	False	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_walk_guard_B_01	False	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_run_guard_L_01	False	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_walk_guard_FR_01	False	1.133333	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_drop_attack_hold_01	False	1	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_drop_attack_hold_02	False	1	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_run_guard_FL_01	False	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	Core_OH_Roll_to_Run_F_01	False	0.9333334	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_th_equip_01	False	0.4333334	30	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Straight_Sword_Anim_1.1_Block_Roll_Death_Equip.fbx	straight_sword_oh_run_guard_BR_01	False	0.8000001	30	True	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Walk Backwards.fbx	mixamo.com	False	1.2	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Walk Strafe Left.fbx	mixamo.com	False	0.7	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Bundles/Walk Strafe Right.fbx	mixamo.com	False	0.7166667	60	False	True	Human/Optimal	
+Assets/Data/Animations/Humanoid/Movement/Backstep.anim	Backstep	False	0.9333334	60	False	True	native	
+Assets/Data/Animations/Humanoid/Movement/Crouch_Idle.anim	Crouch_Idle	False	1.666667	60	False	False	native	
+Assets/Data/Animations/Humanoid/Movement/Crouch_Idle_Humanoid.anim	Crouch_Idle_Humanoid	True	1.666667	60	True	True	native	
+Assets/Data/Animations/Humanoid/Movement/Crouch_Strafe_Left.anim	Crouch_Strafe_Left	False	1.266667	60	False	False	native	
+Assets/Data/Animations/Humanoid/Movement/Crouch_Strafe_Left_Humanoid.anim	Crouch_Strafe_Left_Humanoid	True	1.1	60	True	True	native	
+Assets/Data/Animations/Humanoid/Movement/Crouch_Strafe_Right.anim	Crouch_Strafe_Right	False	1.1	60	False	False	native	
+Assets/Data/Animations/Humanoid/Movement/Crouch_Strafe_Right_Humanoid.anim	Crouch_Strafe_Right_Humanoid	True	1.1	60	True	True	native	
+Assets/Data/Animations/Humanoid/Movement/Crouch_Walk_Backward.anim	Crouch_Walk_Backward	True	1.033333	60	True	True	native	
+Assets/Data/Animations/Humanoid/Movement/Crouch_Walk_Forward.anim	Crouch_Walk_Forward	False	1.033333	60	False	False	native	
+Assets/Data/Animations/Humanoid/Movement/Crouch_Walk_Forward_Humanoid.anim	Crouch_Walk_Forward_Humanoid	True	1.033333	60	True	True	native	
+Assets/Data/Animations/Humanoid/Movement/Fall.anim	Fall	False	0.6833334	60	True	True	native	
+Assets/Data/Animations/Humanoid/Movement/Idle.anim	Idle	True	1.333333	30	True	True	native	
+Assets/Data/Animations/Humanoid/Movement/Jump.anim	Jump	True	0.8166667	60	False	True	native	
+Assets/Data/Animations/Humanoid/Movement/Land.anim	Land	True	2	60	False	True	native	
+Assets/Data/Animations/Humanoid/Movement/OH_Idle_01.anim	OH_Idle_01	True	2.666667	30	True	True	native	
+Assets/Data/Animations/Humanoid/Movement/Roll.anim	Roll	True	1.066667	60	False	True	native	
+Assets/Data/Animations/Humanoid/Movement/Run Backward.anim	Run Backward	False	0.7833334	60	True	True	native	
+Assets/Data/Animations/Humanoid/Movement/Run Forward.anim	Run Forward	True	0.66	30	True	True	native	
+Assets/Data/Animations/Humanoid/Movement/Run Strafe Left.anim	Run Strafe Left	False	0.6666667	60	True	True	native	
+Assets/Data/Animations/Humanoid/Movement/Run Strafe Right.anim	Run Strafe Right	False	0.6666667	60	True	True	native	
+Assets/Data/Animations/Humanoid/Movement/Running Jump Authored.anim	Running Jump Authored	False	0.8	60	False	True	native	
+Assets/Data/Animations/Humanoid/Movement/Running Jump.anim	Running Jump	False	0.9	60	False	True	native	
+Assets/Data/Animations/Humanoid/Movement/Sprint Forward.anim	Sprint Forward	True	0.52	30	True	True	native	
+Assets/Data/Animations/Humanoid/Movement/TH_Idle_01.anim	TH_Idle_01	True	2.666667	30	True	True	native	
+Assets/Data/Animations/Humanoid/Movement/Upright Hop.anim	Upright Hop	True	0.6	60	False	True	native	
+Assets/Data/Animations/Humanoid/Movement/Walk Backward.anim	Walk Backward	False	1.2	60	True	True	native	
+Assets/Data/Animations/Humanoid/Movement/Walk Forward.anim	Walk Forward	True	1	30	True	True	native	
+Assets/Data/Animations/Humanoid/Movement/Walk Strafe Left.anim	Walk Strafe Left	False	0.7	60	True	True	native	
+Assets/Data/Animations/Humanoid/Movement/Walk Strafe Right.anim	Walk Strafe Right	False	0.7166667	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Backstab_Stab.anim	Backstab_Stab	False	3.166667	30	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Backstab_Stabbed.anim	Backstab_Stabbed	False	3.333333	30	False	True	native	TakeCriticalDamageAnimationEvent@2.166667
+Assets/Data/Animations/Humanoid/PlayerMotion/Backstab_Stabbed_Getup.anim	Backstab_Stabbed_Getup	False	2.833334	30	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Backstep.anim	Backstep	False	0.9333334	60	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Block_Shield_Left.anim	Block_Shield_Left	False	1.383333	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Block_Shield_Left_Raised.anim	Block_Shield_Left_Raised	False	1	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Block_Shield_Right.anim	Block_Shield_Right	False	1.383333	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Block_Shield_Right_Raised.anim	Block_Shield_Right_Raised	False	1	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_OH_Run_B_01_rootM.anim	Core_OH_Run_B_01_rootM	False	0.8000001	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_OH_Run_BL_01_rootM.anim	Core_OH_Run_BL_01_rootM	False	0.8000001	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_OH_Run_BR_01_rootM.anim	Core_OH_Run_BR_01_rootM	False	0.8000001	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_OH_Run_F_01_rootM.anim	Core_OH_Run_F_01_rootM	False	0.8000001	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_OH_Run_FL_01_rootM.anim	Core_OH_Run_FL_01_rootM	False	0.8000001	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_OH_Run_FR_01_rootM.anim	Core_OH_Run_FR_01_rootM	False	0.8000001	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_OH_Run_L_01_rootM.anim	Core_OH_Run_L_01_rootM	False	0.8000001	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_OH_Run_R_01_rootM.anim	Core_OH_Run_R_01_rootM	False	0.8000001	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_OH_Walk_B_01_rootM.anim	Core_OH_Walk_B_01_rootM	False	1.133333	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_OH_Walk_BL_01_rootM.anim	Core_OH_Walk_BL_01_rootM	False	1.133333	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_OH_Walk_BR_01_rootM.anim	Core_OH_Walk_BR_01_rootM	False	1.133333	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_OH_Walk_F_01_rootM.anim	Core_OH_Walk_F_01_rootM	False	1.133333	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_OH_Walk_FL_01_rootM.anim	Core_OH_Walk_FL_01_rootM	False	1.133333	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_OH_Walk_FR_01_rootM.anim	Core_OH_Walk_FR_01_rootM	False	1.133333	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_OH_Walk_L_01_rootM.anim	Core_OH_Walk_L_01_rootM	False	1.133333	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_OH_Walk_R_01_rootM.anim	Core_OH_Walk_R_01_rootM	False	1.133333	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_TH_Run_B_01_rootM.anim	Core_TH_Run_B_01_rootM	False	0.8000001	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_TH_Run_BL_01_rootM.anim	Core_TH_Run_BL_01_rootM	False	0.8000001	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_TH_Run_BR_01_rootM.anim	Core_TH_Run_BR_01_rootM	False	0.8000001	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_TH_Run_F_01_rootM.anim	Core_TH_Run_F_01_rootM	False	0.8000001	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_TH_Run_FL_01_rootM.anim	Core_TH_Run_FL_01_rootM	False	0.8000001	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_TH_Run_FR_01_rootM.anim	Core_TH_Run_FR_01_rootM	False	0.8000001	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_TH_Run_L_01_rootM.anim	Core_TH_Run_L_01_rootM	False	0.8000001	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_TH_Run_R_01_rootM.anim	Core_TH_Run_R_01_rootM	False	0.8000001	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_TH_Sprint_F_01_rootM.anim	Core_TH_Sprint_F_01_rootM	False	0.6	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_TH_Walk_B_01_rootM.anim	Core_TH_Walk_B_01_rootM	False	1.133333	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_TH_Walk_BL_01_rootM.anim	Core_TH_Walk_BL_01_rootM	False	1.133333	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_TH_Walk_BR_01_rootM.anim	Core_TH_Walk_BR_01_rootM	False	1.133333	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_TH_Walk_F_01_rootM.anim	Core_TH_Walk_F_01_rootM	False	1.133333	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_TH_Walk_FL_01_rootM.anim	Core_TH_Walk_FL_01_rootM	False	1.133333	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_TH_Walk_FR_01_rootM.anim	Core_TH_Walk_FR_01_rootM	False	1.133333	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_TH_Walk_L_01_rootM.anim	Core_TH_Walk_L_01_rootM	False	1.133333	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Core_TH_Walk_R_01_rootM.anim	Core_TH_Walk_R_01_rootM	False	1.133333	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Crouch_Idle_Humanoid.anim	Crouch_Idle_Humanoid	False	1.666667	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Crouch_Strafe_Left_Humanoid.anim	Crouch_Strafe_Left_Humanoid	False	1.1	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Crouch_Strafe_Right_Humanoid.anim	Crouch_Strafe_Right_Humanoid	False	1.1	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Crouch_Walk_Backward.anim	Crouch_Walk_Backward	False	1.033333	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Crouch_Walk_Forward_Humanoid.anim	Crouch_Walk_Forward_Humanoid	False	1.033333	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Damage_01.anim	Damage_01	False	1.033333	60	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Dead_01.anim	Dead_01	False	3.616667	60	False	True	native	RagdollModeOn@0.8333333;AwardGoldOnDeath@0.8333333
+Assets/Data/Animations/Humanoid/PlayerMotion/DW_Draw.anim	DW_Draw	False	0.72	60	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/DW_Flinch.anim	DW_Flinch	False	0.51	60	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/DW_Guard.anim	DW_Guard	False	1.6	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/DW_Idle.anim	DW_Idle	False	2.4	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/DW_Left.anim	DW_Left	False	0.91	60	False	True	native	OpenDamageCollider@0.3094;DrainStaminaLightAttack@0.3094;CloseDamageCollider@0.6097;EnableCombo@0.6097;DisableCombo@0.8554
+Assets/Data/Animations/Humanoid/PlayerMotion/DW_Left_02.anim	DW_Left_02	False	0.96	60	False	True	native	OpenDamageCollider@0.3264;DrainStaminaLightAttack@0.3264;CloseDamageCollider@0.6432;EnableCombo@0.6432;DisableCombo@0.9024
+Assets/Data/Animations/Humanoid/PlayerMotion/DW_Right.anim	DW_Right	False	0.91	60	False	True	native	OpenDamageCollider@0.3094;DrainStaminaLightAttack@0.3094;CloseDamageCollider@0.6097;EnableCombo@0.6097;DisableCombo@0.8554
+Assets/Data/Animations/Humanoid/PlayerMotion/DW_Right_02.anim	DW_Right_02	False	0.96	60	False	True	native	OpenDamageCollider@0.3264;DrainStaminaLightAttack@0.3264;CloseDamageCollider@0.6432;EnableCombo@0.6432;DisableCombo@0.9024
+Assets/Data/Animations/Humanoid/PlayerMotion/DW_Run.anim	DW_Run	False	0.72	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/DW_Sheathe.anim	DW_Sheathe	False	0.72	60	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/DW_Sprint.anim	DW_Sprint	False	0.56	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/DW_Walk.anim	DW_Walk	False	1	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Falling.anim	Falling	False	1.05	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Getup.anim	Getup	False	2.7	60	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Idle.anim	Idle	False	1.333333	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Jump.anim	Jump	False	0.8166667	60	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Land.anim	Land	False	2	60	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Light Attack Charge Preview.anim	Light Attack Charge Preview	False	1.433333	30	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/OH_Heavy_Attack_01.anim	OH_Heavy_Attack_01	False	1.5	60	False	True	native	OpenDamageCollider@0.5;CanRotate@0.5;DrainStaminaHeavyAttack@0.6666667;StopRotation@0.6666667;CloseDamageCollider@1;EnableCombo@1;DisableCombo@1.483333
+Assets/Data/Animations/Humanoid/PlayerMotion/OH_Idle_01.anim	OH_Idle_01	False	2.666667	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/OH_Sword_Light_Attack_Left_01.anim	OH_Sword_Light_Attack_Left_01	False	1.433333	30	False	True	native	OpenDamageCollider@0.3333333;CanRotate@0.3333333;DrainStaminaLightAttack@0.5;StopRotation@0.5;CloseDamageCollider@0.8333333;EnableCombo@0.8333333;DisableCombo@1.333333
+Assets/Data/Animations/Humanoid/PlayerMotion/OH_Sword_Light_Attack_Left_02.anim	OH_Sword_Light_Attack_Left_02	False	1.533333	30	False	True	native	OpenDamageCollider@0.3333333;CanRotate@0.3333333;StopRotation@0.5;DrainStaminaLightAttack@0.5;CloseDamageCollider@0.8333333;EnableCombo@0.8333333;DisableCombo@1.333333
+Assets/Data/Animations/Humanoid/PlayerMotion/OH_Sword_Light_Attack_Right_01.anim	OH_Sword_Light_Attack_Right_01	False	1.433333	30	False	True	native	OpenDamageCollider@0.3333333;CanRotate@0.3333333;DrainStaminaLightAttack@0.5;StopRotation@0.5;CloseDamageCollider@0.8333333;EnableCombo@0.8333333;DisableCombo@1.333333
+Assets/Data/Animations/Humanoid/PlayerMotion/OH_Sword_Light_Attack_Right_02.anim	OH_Sword_Light_Attack_Right_02	False	1.533333	30	False	True	native	OpenDamageCollider@0.3333333;CanRotate@0.3333333;StopRotation@0.5;DrainStaminaLightAttack@0.5;CloseDamageCollider@0.8333333;EnableCombo@0.8333333;DisableCombo@1.333333
+Assets/Data/Animations/Humanoid/PlayerMotion/Open_Chest.anim	Open_Chest	False	4.466667	60	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Parry_Parried.anim	Parry_Parried	False	2.666667	30	False	True	native	EnableCanBeRiposted@0.06666667;DisableCanBeRiposted@2
+Assets/Data/Animations/Humanoid/PlayerMotion/Parry_Parry_Left.anim	Parry_Parry_Left	False	1	30	False	True	native	EnableIsParrying@0;DisableIsParrying@0.5
+Assets/Data/Animations/Humanoid/PlayerMotion/Parry_Parry_Right.anim	Parry_Parry_Right	False	1	30	False	True	native	EnableIsParrying@0;DisableIsParrying@0.5
+Assets/Data/Animations/Humanoid/PlayerMotion/Parry_Stab.anim	Parry_Stab	False	3.833333	30	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Parry_Stabbed.anim	Parry_Stabbed	False	4	30	False	True	native	TakeCriticalDamageAnimationEvent@2.166667
+Assets/Data/Animations/Humanoid/PlayerMotion/Parry_Stabbed_Getup.anim	Parry_Stabbed_Getup	False	2.833333	30	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Pickup.anim	Pickup	False	2.733334	60	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Roll.anim	Roll	False	1.066667	60	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Run Forward.anim	Run Forward	False	0.66	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Shrug.anim	Shrug	False	1.4	60	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Sleep.anim	Sleep	False	1.683333	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/SP_Charge.anim	SP_Charge	False	0.8	60	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/SP_Draw.anim	SP_Draw	False	0.72	60	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/SP_Flinch.anim	SP_Flinch	False	0.51	60	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/SP_Guard.anim	SP_Guard	False	1.6	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/SP_Heavy.anim	SP_Heavy	False	1.36	60	False	True	native	OpenDamageCollider@0.4624;DrainStaminaHeavyAttack@0.4624;CloseDamageCollider@0.9112;EnableCombo@0.9112;DisableCombo@1.2784
+Assets/Data/Animations/Humanoid/PlayerMotion/SP_Idle.anim	SP_Idle	False	2.4	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/SP_Light_01.anim	SP_Light_01	False	0.99	60	False	True	native	OpenDamageCollider@0.3366;DrainStaminaLightAttack@0.3366;CloseDamageCollider@0.6633;EnableCombo@0.6633;DisableCombo@0.9306
+Assets/Data/Animations/Humanoid/PlayerMotion/SP_Light_02.anim	SP_Light_02	False	1.06	60	False	True	native	OpenDamageCollider@0.3604;DrainStaminaLightAttack@0.3604;CloseDamageCollider@0.7102;EnableCombo@0.7102;DisableCombo@0.9963999
+Assets/Data/Animations/Humanoid/PlayerMotion/SP_Light_03.anim	SP_Light_03	False	1.16	60	False	True	native	OpenDamageCollider@0.3944;DrainStaminaLightAttack@0.3944;CloseDamageCollider@0.7772;EnableCombo@0.7772;DisableCombo@1.0904
+Assets/Data/Animations/Humanoid/PlayerMotion/SP_Parry.anim	SP_Parry	False	0.73	60	False	True	native	EnableIsParrying@0.1533;DisableIsParrying@0.3942
+Assets/Data/Animations/Humanoid/PlayerMotion/SP_Run.anim	SP_Run	False	0.72	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/SP_Sheathe.anim	SP_Sheathe	False	0.72	60	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/SP_Sprint.anim	SP_Sprint	False	0.56	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/SP_Walk.anim	SP_Walk	False	1	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Spell_Heal.anim	Spell_Heal	False	2.083333	60	False	True	native	SuccessfullyCastSpell@1.166667;EnableCombo@1.666667;DisableCombo@2.083333
+Assets/Data/Animations/Humanoid/PlayerMotion/Sprint Forward.anim	Sprint Forward	False	0.52	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/straight_sword_oh_equip_L_01.anim	straight_sword_oh_equip_L_01	False	0.4333334	30	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/straight_sword_oh_equip_L_02.anim	straight_sword_oh_equip_L_02	False	0.4333334	30	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/straight_sword_oh_equip_R_01.anim	straight_sword_oh_equip_R_01	False	0.4333334	30	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/straight_sword_oh_equip_R_02.anim	straight_sword_oh_equip_R_02	False	0.4333334	30	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/straight_sword_oh_guard_block_01.anim	straight_sword_oh_guard_block_01	False	0.3666667	30	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/straight_sword_oh_guard_idle_01.anim	straight_sword_oh_guard_idle_01	False	2	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/straight_sword_th_equip_02.anim	straight_sword_th_equip_02	False	0.4333334	30	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/TH_Block_Humanoid.anim	TH_Block_Humanoid	False	1.833333	60	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/TH_Block_React_Humanoid.anim	TH_Block_React_Humanoid	False	1.333333	60	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/TH_Idle_01.anim	TH_Idle_01	False	2.666667	30	True	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/TH_Sword_Light_Attack_01.anim	TH_Sword_Light_Attack_01	False	1.866667	30	False	True	native	OpenDamageCollider@0.5;CanRotate@0.5;DrainStaminaLightAttack@0.6666667;StopRotation@0.6666667;CloseDamageCollider@1;EnableCombo@1;DisableCombo@1.5
+Assets/Data/Animations/Humanoid/PlayerMotion/TH_Sword_Light_Attack_02.anim	TH_Sword_Light_Attack_02	False	2.033334	30	False	True	native	OpenDamageCollider@0.4333333;CanRotate@0.4333333;DrainStaminaLightAttack@0.6;StopRotation@0.6;CloseDamageCollider@0.9333333;EnableCombo@0.9333333;DisableCombo@1.433333
+Assets/Data/Animations/Humanoid/PlayerMotion/Upright Hop.anim	Upright Hop	False	0.6	60	False	True	native	
+Assets/Data/Animations/Humanoid/PlayerMotion/Walk Forward.anim	Walk Forward	False	1	30	True	True	native	
+Assets/Data/Animations/Humanoid/Reactions/Damage_01.anim	Damage_01	True	1.033333	60	False	True	native	
+Assets/Data/Animations/Humanoid/Reactions/Dead_01.anim	Dead_01	True	3.616667	60	False	True	native	RagdollModeOn@0.8333333;AwardGoldOnDeath@0.8333333
+Assets/Data/Animations/Humanoid/Styles/DW_Draw.anim	DW_Draw	True	0.72	60	False	True	native	
+Assets/Data/Animations/Humanoid/Styles/DW_Flinch.anim	DW_Flinch	True	0.51	60	False	True	native	
+Assets/Data/Animations/Humanoid/Styles/DW_Guard.anim	DW_Guard	True	1.6	60	True	True	native	
+Assets/Data/Animations/Humanoid/Styles/DW_Idle.anim	DW_Idle	False	2.4	60	True	True	native	
+Assets/Data/Animations/Humanoid/Styles/DW_Left.anim	DW_Left	False	0.91	60	False	True	native	OpenDamageCollider@0.3094;DrainStaminaLightAttack@0.3094;CloseDamageCollider@0.6097;EnableCombo@0.6097;DisableCombo@0.8554
+Assets/Data/Animations/Humanoid/Styles/DW_Left_02.anim	DW_Left_02	False	0.96	60	False	True	native	OpenDamageCollider@0.3264;DrainStaminaLightAttack@0.3264;CloseDamageCollider@0.6432;EnableCombo@0.6432;DisableCombo@0.9024
+Assets/Data/Animations/Humanoid/Styles/DW_Right.anim	DW_Right	False	0.91	60	False	True	native	OpenDamageCollider@0.3094;DrainStaminaLightAttack@0.3094;CloseDamageCollider@0.6097;EnableCombo@0.6097;DisableCombo@0.8554
+Assets/Data/Animations/Humanoid/Styles/DW_Right_02.anim	DW_Right_02	False	0.96	60	False	True	native	OpenDamageCollider@0.3264;DrainStaminaLightAttack@0.3264;CloseDamageCollider@0.6432;EnableCombo@0.6432;DisableCombo@0.9024
+Assets/Data/Animations/Humanoid/Styles/DW_Run.anim	DW_Run	True	0.72	60	True	True	native	
+Assets/Data/Animations/Humanoid/Styles/DW_Sheathe.anim	DW_Sheathe	True	0.72	60	False	True	native	
+Assets/Data/Animations/Humanoid/Styles/DW_Sprint.anim	DW_Sprint	True	0.56	60	True	True	native	
+Assets/Data/Animations/Humanoid/Styles/DW_Walk.anim	DW_Walk	False	1	60	True	True	native	
+Assets/Data/Animations/Humanoid/Styles/SP_Charge.anim	SP_Charge	True	0.8	60	False	True	native	
+Assets/Data/Animations/Humanoid/Styles/SP_Draw.anim	SP_Draw	True	0.72	60	False	True	native	
+Assets/Data/Animations/Humanoid/Styles/SP_Flinch.anim	SP_Flinch	True	0.51	60	False	True	native	
+Assets/Data/Animations/Humanoid/Styles/SP_Guard.anim	SP_Guard	True	1.6	60	True	True	native	
+Assets/Data/Animations/Humanoid/Styles/SP_Heavy.anim	SP_Heavy	True	1.36	60	False	True	native	OpenDamageCollider@0.4624;DrainStaminaHeavyAttack@0.4624;CloseDamageCollider@0.9112;EnableCombo@0.9112;DisableCombo@1.2784
+Assets/Data/Animations/Humanoid/Styles/SP_Idle.anim	SP_Idle	True	2.4	60	True	True	native	
+Assets/Data/Animations/Humanoid/Styles/SP_Light_01.anim	SP_Light_01	True	0.99	60	False	True	native	OpenDamageCollider@0.3366;DrainStaminaLightAttack@0.3366;CloseDamageCollider@0.6633;EnableCombo@0.6633;DisableCombo@0.9306
+Assets/Data/Animations/Humanoid/Styles/SP_Light_02.anim	SP_Light_02	True	1.06	60	False	True	native	OpenDamageCollider@0.3604;DrainStaminaLightAttack@0.3604;CloseDamageCollider@0.7102;EnableCombo@0.7102;DisableCombo@0.9963999
+Assets/Data/Animations/Humanoid/Styles/SP_Light_03.anim	SP_Light_03	True	1.16	60	False	True	native	OpenDamageCollider@0.3944;DrainStaminaLightAttack@0.3944;CloseDamageCollider@0.7772;EnableCombo@0.7772;DisableCombo@1.0904
+Assets/Data/Animations/Humanoid/Styles/SP_Parry.anim	SP_Parry	True	0.73	60	False	True	native	EnableIsParrying@0.1533;DisableIsParrying@0.3942
+Assets/Data/Animations/Humanoid/Styles/SP_Run.anim	SP_Run	True	0.72	60	True	True	native	
+Assets/Data/Animations/Humanoid/Styles/SP_Sheathe.anim	SP_Sheathe	True	0.72	60	False	True	native	
+Assets/Data/Animations/Humanoid/Styles/SP_Sprint.anim	SP_Sprint	True	0.56	60	True	True	native	
+Assets/Data/Animations/Humanoid/Styles/SP_Walk.anim	SP_Walk	True	1	60	True	True	native	
+Assets/Data/Animations/Other/Chest_Open.anim	Chest_Open	False	0.75	60	False	False	native	
+Assets/Data/Characters/Enemy/Art_Enemy.fbx	mixamo.com	False	0.03333334	30	False	True	Human/Optimal	
+Assets/Data/Characters/Player/Art_Player.fbx	mixamo.com	False	0.03333334	30	False	True	Human/Optimal	
+Assets/MotionPrototype/Backstep.fbx	Backstep	True	0.93	100	False	True	Human/Off	
+Assets/MotionPrototype/DualWield_Combo.fbx	DualWield_Attack_03_L	True	1.833333	60	False	True	Human/Off	OpenDamageCollider@0.7166667;CanRotate@0.7166667;DrainStaminaLightAttack@0.7333333;StopRotation@0.8166667;CloseDamageCollider@1.016667;EnableCombo@1.016667;DisableCombo@1.8
+Assets/MotionPrototype/DualWield_Combo.fbx	DualWield_Attack_02_R	True	1.116667	60	False	True	Human/Off	OpenDamageCollider@0.55;CanRotate@0.55;DrainStaminaLightAttack@0.5666667;StopRotation@0.65;CloseDamageCollider@0.8833333;EnableCombo@0.8833333;DisableCombo@1.083333
+Assets/MotionPrototype/DualWield_Combo.fbx	DualWield_Attack_03_R	True	1.833333	60	False	True	Human/Off	OpenDamageCollider@0.7166667;CanRotate@0.7166667;DrainStaminaLightAttack@0.7333333;StopRotation@0.8166667;CloseDamageCollider@1.016667;EnableCombo@1.016667;DisableCombo@1.8
+Assets/MotionPrototype/DualWield_Combo.fbx	DualWield_Attack_02_L	True	1.116667	60	False	True	Human/Off	OpenDamageCollider@0.55;CanRotate@0.55;DrainStaminaLightAttack@0.5666667;StopRotation@0.65;CloseDamageCollider@0.8833333;EnableCombo@0.8833333;DisableCombo@1.083333
+Assets/MotionPrototype/DualWield_Combo.fbx	DualWield_Attack_01_L	True	1.083333	60	False	True	Human/Off	OpenDamageCollider@0.6166667;CanRotate@0.6166667;DrainStaminaLightAttack@0.6333334;StopRotation@0.7166667;CloseDamageCollider@0.7333334;EnableCombo@0.8833334;DisableCombo@1.05
+Assets/MotionPrototype/DualWield_Combo.fbx	DualWield_Attack_01_R	True	1.083333	60	False	True	Human/Off	OpenDamageCollider@0.6166667;CanRotate@0.6166667;DrainStaminaLightAttack@0.6333334;StopRotation@0.7166667;CloseDamageCollider@0.7333334;EnableCombo@0.8833334;DisableCombo@1.05
+Assets/MotionPrototype/DW_Idle.fbx	DW_Idle	True	2.4	100	True	True	Human/Off	
+Assets/MotionPrototype/DW_Left.fbx	DW_Left	True	0.91	100	False	True	Human/Off	OpenDamageCollider@0.3094;DrainStaminaLightAttack@0.3094;CloseDamageCollider@0.6097;EnableCombo@0.6097;DisableCombo@0.8554
+Assets/MotionPrototype/DW_Left_02.fbx	DW_Left_02	True	0.96	100	False	True	Human/Off	OpenDamageCollider@0.3264;DrainStaminaLightAttack@0.3264;CloseDamageCollider@0.6432;EnableCombo@0.6432;DisableCombo@0.9024
+Assets/MotionPrototype/DW_Right.fbx	DW_Right	True	0.91	100	False	True	Human/Off	OpenDamageCollider@0.3094;DrainStaminaLightAttack@0.3094;CloseDamageCollider@0.6097;EnableCombo@0.6097;DisableCombo@0.8554
+Assets/MotionPrototype/DW_Right_02.fbx	DW_Right_02	True	0.96	100	False	True	Human/Off	OpenDamageCollider@0.3264;DrainStaminaLightAttack@0.3264;CloseDamageCollider@0.6432;EnableCombo@0.6432;DisableCombo@0.9024
+Assets/MotionPrototype/DW_Walk.fbx	DW_Walk	True	1	100	True	True	Human/Off	
+Assets/MotionPrototype/Fivefold/K_DW_L1.fbx	K_DW_L1	True	0.78	100	False	True	Human/Off	OpenDamageCollider@0.2652;CanRotate@0.2652;DrainStaminaLightAttack@0.2964;StopRotation@0.3744;CloseDamageCollider@0.4992;EnableCombo@0.4992;DisableCombo@0.7332
+Assets/MotionPrototype/Fivefold/K_DW_L2.fbx	K_DW_L2	True	0.82	100	False	True	Human/Off	OpenDamageCollider@0.2788;CanRotate@0.2788;DrainStaminaLightAttack@0.3116;StopRotation@0.3936;CloseDamageCollider@0.5248;EnableCombo@0.5248;DisableCombo@0.7708
+Assets/MotionPrototype/Fivefold/K_DW_L3.fbx	K_DW_L3	True	0.88	100	False	True	Human/Off	OpenDamageCollider@0.2992;CanRotate@0.2992;DrainStaminaLightAttack@0.3344;StopRotation@0.4224;CloseDamageCollider@0.5632;EnableCombo@0.5632;DisableCombo@0.8272
+Assets/MotionPrototype/Fivefold/K_DW_L4.fbx	K_DW_L4	True	0.95	100	False	True	Human/Off	OpenDamageCollider@0.323;CanRotate@0.323;DrainStaminaLightAttack@0.361;StopRotation@0.456;CloseDamageCollider@0.608;EnableCombo@0.608;DisableCombo@0.893
+Assets/MotionPrototype/Fivefold/K_DW_L5.fbx	K_DW_L5	True	1.06	100	False	True	Human/Off	OpenDamageCollider@0.3604;CanRotate@0.3604;DrainStaminaLightAttack@0.4028;StopRotation@0.5088;CloseDamageCollider@0.6783999;EnableCombo@0.6783999;DisableCombo@0.9963999
+Assets/MotionPrototype/Fivefold/K_DW_R1.fbx	K_DW_R1	True	0.78	100	False	True	Human/Off	OpenDamageCollider@0.2652;CanRotate@0.2652;DrainStaminaLightAttack@0.2964;StopRotation@0.3744;CloseDamageCollider@0.4992;EnableCombo@0.4992;DisableCombo@0.7332
+Assets/MotionPrototype/Fivefold/K_DW_R2.fbx	K_DW_R2	True	0.82	100	False	True	Human/Off	OpenDamageCollider@0.2788;CanRotate@0.2788;DrainStaminaLightAttack@0.3116;StopRotation@0.3936;CloseDamageCollider@0.5248;EnableCombo@0.5248;DisableCombo@0.7708
+Assets/MotionPrototype/Fivefold/K_DW_R3.fbx	K_DW_R3	True	0.88	100	False	True	Human/Off	OpenDamageCollider@0.2992;CanRotate@0.2992;DrainStaminaLightAttack@0.3344;StopRotation@0.4224;CloseDamageCollider@0.5632;EnableCombo@0.5632;DisableCombo@0.8272
+Assets/MotionPrototype/Fivefold/K_DW_R4.fbx	K_DW_R4	True	0.95	100	False	True	Human/Off	OpenDamageCollider@0.323;CanRotate@0.323;DrainStaminaLightAttack@0.361;StopRotation@0.456;CloseDamageCollider@0.608;EnableCombo@0.608;DisableCombo@0.893
+Assets/MotionPrototype/Fivefold/K_DW_R5.fbx	K_DW_R5	True	1.06	100	False	True	Human/Off	OpenDamageCollider@0.3604;CanRotate@0.3604;DrainStaminaLightAttack@0.4028;StopRotation@0.5088;CloseDamageCollider@0.6783999;EnableCombo@0.6783999;DisableCombo@0.9963999
+Assets/MotionPrototype/Fivefold/K_OH_L1.fbx	K_OH_L1	True	0.84	100	False	True	Human/Off	OpenDamageCollider@0.2856;CanRotate@0.2856;DrainStaminaLightAttack@0.3192;StopRotation@0.4032;CloseDamageCollider@0.5376;EnableCombo@0.5376;DisableCombo@0.7896
+Assets/MotionPrototype/Fivefold/K_OH_L2.fbx	K_OH_L2	True	0.89	100	False	True	Human/Off	OpenDamageCollider@0.3026;CanRotate@0.3026;DrainStaminaLightAttack@0.3382;StopRotation@0.4272;CloseDamageCollider@0.5696;EnableCombo@0.5696;DisableCombo@0.8366
+Assets/MotionPrototype/Fivefold/K_OH_L3.fbx	K_OH_L3	True	0.94	100	False	True	Human/Off	OpenDamageCollider@0.3196;CanRotate@0.3196;DrainStaminaLightAttack@0.3572;StopRotation@0.4512;CloseDamageCollider@0.6016;EnableCombo@0.6016;DisableCombo@0.8836
+Assets/MotionPrototype/Fivefold/K_OH_L4.fbx	K_OH_L4	True	1.02	100	False	True	Human/Off	OpenDamageCollider@0.3468;CanRotate@0.3468;DrainStaminaLightAttack@0.3876;StopRotation@0.4896;CloseDamageCollider@0.6528;EnableCombo@0.6528;DisableCombo@0.9588
+Assets/MotionPrototype/Fivefold/K_OH_L5.fbx	K_OH_L5	True	1.14	100	False	True	Human/Off	OpenDamageCollider@0.3876;CanRotate@0.3876;DrainStaminaLightAttack@0.4332;StopRotation@0.5472;CloseDamageCollider@0.7296;EnableCombo@0.7296;DisableCombo@1.0716
+Assets/MotionPrototype/Fivefold/K_OH_R1.fbx	K_OH_R1	True	0.84	100	False	True	Human/Off	OpenDamageCollider@0.2856;CanRotate@0.2856;DrainStaminaLightAttack@0.3192;StopRotation@0.4032;CloseDamageCollider@0.5376;EnableCombo@0.5376;DisableCombo@0.7896
+Assets/MotionPrototype/Fivefold/K_OH_R2.fbx	K_OH_R2	True	0.89	100	False	True	Human/Off	OpenDamageCollider@0.3026;CanRotate@0.3026;DrainStaminaLightAttack@0.3382;StopRotation@0.4272;CloseDamageCollider@0.5696;EnableCombo@0.5696;DisableCombo@0.8366
+Assets/MotionPrototype/Fivefold/K_OH_R3.fbx	K_OH_R3	True	0.94	100	False	True	Human/Off	OpenDamageCollider@0.3196;CanRotate@0.3196;DrainStaminaLightAttack@0.3572;StopRotation@0.4512;CloseDamageCollider@0.6016;EnableCombo@0.6016;DisableCombo@0.8836
+Assets/MotionPrototype/Fivefold/K_OH_R4.fbx	K_OH_R4	True	1.02	100	False	True	Human/Off	OpenDamageCollider@0.3468;CanRotate@0.3468;DrainStaminaLightAttack@0.3876;StopRotation@0.4896;CloseDamageCollider@0.6528;EnableCombo@0.6528;DisableCombo@0.9588
+Assets/MotionPrototype/Fivefold/K_OH_R5.fbx	K_OH_R5	True	1.14	100	False	True	Human/Off	OpenDamageCollider@0.3876;CanRotate@0.3876;DrainStaminaLightAttack@0.4332;StopRotation@0.5472;CloseDamageCollider@0.7296;EnableCombo@0.7296;DisableCombo@1.0716

@@ -193,6 +193,8 @@ namespace BON
         // Medium roll: 13 protected frames followed by 8 recovery frames.
         [Range(0f, 1f)] [SerializeField] private float _rollMeleeInvulnerability = 13f / 21f;
         private Vector3 _bufferedRollDirection;
+        private bool _bufferedBackstep;
+        private bool _activeBackstep;
         private Vector3 _activeRollDirection;
         private int _rollStartFrame = -1;
 
@@ -218,6 +220,8 @@ namespace BON
                 _standingCenters[i] = _crouchCapsules[i].center;
             }
         }
+
+        public float GroundHeight { get; private set; }
 
         public void UpdateCrouch(bool held)
         {
@@ -373,7 +377,6 @@ namespace BON
             return speed;
         }
 
-        // Keep gear drawn during mobile swings without snapping a sprint to the camera.
         public void EnterStrafeMode(bool faceCrosshair = true)
         {
             _strafeUntil = Time.time + _strafeDuration;
@@ -412,11 +415,19 @@ namespace BON
 
         public void QueueAttackMotion(Vector3 planarDelta)
         {
+            if (playerAttacker.IsLocomotionHandoff) return;
+            // The finisher steps back on release. Don't drag a new opener backward
+            // while its pose takes over, or remove the normal unchained recovery.
+            if (playerAttacker.IsDualRestartBlend && Vector3.Dot(planarDelta, myTransform.forward) < 0f)
+                planarDelta = Vector3.ProjectOnPlane(planarDelta, myTransform.forward);
             _pendingAttackMotion += planarDelta;
         }
 
         public void StopForAttack()
         {
+            // A sideways sprint can leave the interpolated physics heading one tick
+            // behind the attack pose. Commit both before consuming root motion.
+            FaceActionDirection(myTransform.forward);
             _pendingAttackMotion = Vector3.zero;
             moveDirection = Vector3.zero;
             landingCarryVelocity = Vector3.zero;
@@ -448,7 +459,7 @@ namespace BON
                 _pendingAttackMotion = Vector3.zero;
                 return;
             }
-            if (playerAnimatorHandler.animator.GetBool("isInteracting") && !playerAttacker.IsMobileAttack)
+            if (playerAnimatorHandler.animator.GetBool("isInteracting"))
             {
                 playerManager.isSprinting = false;
                 return;
@@ -509,7 +520,7 @@ namespace BON
             // follow-through, and movement can a moment later. Attack presses chain through the combo window instead.
             if (playerAttacker.CanDodgeCancel)
             {
-                if (_wantsToDodge || (_wantsToMove && !playerAttacker.IsMobileAttack && playerAttacker.CanMoveCancel))
+                if (_wantsToDodge || (_wantsToMove && playerAttacker.CanMoveCancel))
                     CancelCurrentAction();
 
                 return;
@@ -588,6 +599,7 @@ namespace BON
 
         public void EndRollMotion()
         {
+            _activeBackstep = false;
             // Do not carry a landing roll's skid into a hit reaction or another
             // action. A newly started heavy landing owns its own carry velocity.
             if (_activeRollDirection.sqrMagnitude > 0f && !_isLanding) landingCarryVelocity = Vector3.zero;
@@ -611,7 +623,7 @@ namespace BON
                 ? animator.GetNextAnimatorStateInfo(_overrideLayerIndex)
                 : animator.GetCurrentAnimatorStateInfo(_overrideLayerIndex);
             progress = state.normalizedTime;
-            return state.IsName("Override.Roll");
+            return _activeBackstep ? state.IsName("Override.Backstep") : state.IsName("Override.Roll");
         }
 
         private void FaceActionDirection(Vector3 direction)
@@ -629,6 +641,8 @@ namespace BON
         private void StartRoll(Vector3 direction, Vector3 carryVelocity, float blendTime)
         {
             if (!TryStandForAction()) return;
+            _activeBackstep = _bufferedBackstep && IsBuffered(_rollBufferedAt);
+            _bufferedBackstep = false;
             ClearBufferedJump();
             _rollBufferedAt = _jumpBufferedAt = _landingRollRequestTime = float.NegativeInfinity;
             _bufferedRollDirection = _landingRollDirection = Vector3.zero;
@@ -642,8 +656,18 @@ namespace BON
             // Discard the previous roll's velocity before the new animation evaluates.
             // A reversal must not get one extra physics step in the old direction.
             rigidbody.linearVelocity = Vector3.up * (playerManager.isGrounded ? 0f : rigidbody.linearVelocity.y);
-            FaceActionDirection(_activeRollDirection);
-            playerAnimatorHandler.PlayTargetAnimation("Roll", true, false, blendTime);
+            if (_activeBackstep)
+            {
+                // Retreat along the current facing axis without turning the body around.
+                _activeRollDirection = -myTransform.forward;
+                moveDirection = _activeRollDirection;
+                playerAnimatorHandler.PlayTargetAnimation("Backstep", true, false, blendTime);
+            }
+            else
+            {
+                FaceActionDirection(_activeRollDirection);
+                playerAnimatorHandler.PlayTargetAnimation("Roll", true, false, blendTime);
+            }
             landingCarryVelocity = carryVelocity;
         }
 
@@ -674,6 +698,11 @@ namespace BON
             {
                 _rollBufferedAt = Time.time;
                 _bufferedRollDirection = CaptureRollDirection(out _);
+                // Capture intent on the press, not when recovery releases the buffer.
+                // A mostly lateral stick still rolls; ignore small neutral stick drift.
+                _bufferedBackstep = inputManager.GuardDodgeRequested &&
+                    (inputManager.moveAmount < _rollDirectionDeadZone ||
+                     -inputManager.vertical >= Mathf.Abs(inputManager.horizontal));
             }
 
             if (!IsBuffered(_rollBufferedAt))
@@ -770,6 +799,7 @@ namespace BON
             {
                 _normalVector = _hit.normal;
                 Vector3 _tp = _hit.point;
+                GroundHeight = _tp.y;
                 playerManager.isGrounded = true;
                 _targetPosition.y = _tp.y;
 
@@ -978,6 +1008,7 @@ namespace BON
                 : horizontal.sqrMagnitude >= 0.25f ? horizontal.normalized : _landingRollDirection;
             if (direction.sqrMagnitude < 0.5f) direction = GetCameraForward();
             Vector3 carry = direction * Mathf.Max(0f, Vector3.Dot(horizontal, direction)) * _landingRollMomentumKeep;
+            _bufferedBackstep = false;
             StartRoll(direction, carry, 0.1f);
             _isLanding = false;
             _stumbleAmount = 0;
@@ -1163,9 +1194,10 @@ namespace BON
             float _gravity = _fallSpeed / rigidbody.mass + (rigidbody.useGravity ? -Physics.gravity.y : 0);
             float _launchSpeed = Mathf.Sqrt(2 * _gravity * _jumpHeight);
 
-            // Align the physics body and rendered jump BEFORE evaluating its blend.
-            // Subsequent airborne facing remains independent from this launch velocity.
-            FaceActionDirection(horizontalVelocity);
+            // Strafing keeps camera-facing rotation through takeoff. Facing the travel
+            // vector here would turn a backpedal 180 degrees before air rotation resumes.
+            if (!isStrafing || WantsSprint)
+                FaceActionDirection(horizontalVelocity);
 
             // Latch the style at takeoff. Releasing sprint or steering in flight must not
             // swap clips mid-jump. The existing sprint animation/variation is unchanged.

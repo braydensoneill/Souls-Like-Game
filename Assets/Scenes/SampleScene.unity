@@ -73617,7 +73617,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2753865172430565595, guid: 328032148731ad74597231601397030e, type: 3}
       propertyPath: weaponsInventory.Array.size
-      value: 13
+      value: 14
       objectReference: {fileID: 0}
     - target: {fileID: 2753865172430565595, guid: 328032148731ad74597231601397030e, type: 3}
       propertyPath: 'weaponsInventory.Array.data[0]'
@@ -73671,6 +73671,10 @@ PrefabInstance:
       propertyPath: 'weaponsInventory.Array.data[12]'
       value: 
       objectReference: {fileID: 11400000, guid: 922134b7fedb11240873fd08c6089167, type: 2}
+    - target: {fileID: 2753865172430565595, guid: 328032148731ad74597231601397030e, type: 3}
+      propertyPath: 'weaponsInventory.Array.data[13]'
+      value:
+      objectReference: {fileID: 11400000, guid: fd86897a41ce7064d954520b71652a00, type: 2}
     - target: {fileID: 2753865172430565595, guid: 328032148731ad74597231601397030e, type: 3}
       propertyPath: weaponsInLeftHandSlots.Array.size
       value: 1

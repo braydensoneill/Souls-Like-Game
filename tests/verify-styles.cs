@@ -27,6 +27,8 @@ var handler = inv.GetComponentInChildren<BON.PlayerAnimatorHandler>();
 var anim = at.GetComponent<UnityEngine.Animator>();
 var rb = inv.GetComponent<UnityEngine.Rigidbody>();
 int layer = anim.GetLayerIndex("Override");
+int mobile = anim.GetLayerIndex("Mobile Actions");
+if (mobile >= 0 && anim.GetLayerWeight(mobile) > .001f) return "Unexpected mobile action overlay";
 if (!move || !handler || !stats || !input || !slots || !rb || layer < 0 || !anim.isHuman)
     return "Player not ready";
 
@@ -45,6 +47,7 @@ for (int i = 0; i < names.Length; i++)
 }
 
 var controller = anim.runtimeAnimatorController;
+log.AppendLine("Player controller: " + controller.name);
 while (controller is UnityEngine.AnimatorOverrideController)
     controller = ((UnityEngine.AnimatorOverrideController)controller).runtimeAnimatorController;
 var ac = controller as UnityEditor.Animations.AnimatorController;
@@ -62,7 +65,7 @@ if (ac != null)
     }
 }
 string[] expected = {
-    "DW_Right", "DW_Left", "DW_Flinch", "SP_Light_01", "SP_Light_02", "SP_Light_03",
+    "DualWield_Attack_01_R", "DualWield_Attack_01_L", "DW_Flinch", "SP_Light_01", "SP_Light_02", "SP_Light_03",
     "SP_Heavy", "SP_Parry", "SP_Flinch"
 };
 foreach (string e in expected) labels[UnityEngine.Animator.StringToHash(e)] = e;
@@ -99,7 +102,7 @@ UnityEngine.Light key = null;
 UnityEngine.Texture2D sheet = null;
 UnityEngine.RenderTexture rt = null;
 const int W = 320, H = 256, rows = 9, cols = 8;
-string[] poses = { "drawn", "windup", "hit", "recovery", "guard", "reaction", "parry/DW swing", "run" };
+string[] poses = { "drawn", "windup", "hit", "recovery", "guard", "reaction", "parry", "run" };
 var quality = new int[rows, cols];
 string path = System.IO.Path.Combine(UnityEngine.Application.dataPath, "../Temp/style-sheet.png");
 log.AppendLine("Rows: Iron spear, dual, greatsword, shield, Wooden/Stone/Bronze/Steel/Elvish spear. Each row front then oblique below. Columns: " + string.Join(", ", poses));
@@ -110,7 +113,11 @@ float start = UnityEngine.Time.time, since = start, edge = start, foot = 999, gr
 float jump = 0, angle = 0, rootJump = 0, lastTime = start, transitionUntil = start;
 float guardAt = -1, runMin = 999, measureJumpsFrom = start;
 float gripGap = 0;
+string lowPose = "";
 int gripSamples = 0;
+int handoffs = 0;
+float worstHandoff = 0f;
+var priorHands = new UnityEngine.Vector3[2];
 UnityEngine.Transform guardMount = null;
 UnityEngine.Quaternion guardRotation = UnityEngine.Quaternion.identity;
 float maxGripDrift = 0f;
@@ -170,13 +177,21 @@ System.Action report = delegate
     {
         log.AppendLine("Peak spear flinch palm gap (m)=" + gripGap.ToString("F3") + " samples=" + gripSamples);
         if (gripSamples == 0) log.AppendLine("FAIL: missing spear flinch contact samples");
+        if (gripGap > .045f) log.AppendLine("FAIL: detached spear support hand");
     }
+    log.AppendLine("Lowest foot at " + lowPose);
     log.AppendFormat("footMin(root/ground m)={0:F3}/{1:F3} transition peak local step={2:F3}m {3} rotation={4:F1}deg root={5:F3}m skipped={6} sprint={7}/{8} minSpeed={9:F2} wrongHandFrames={10} parryWindows={11} sequence={12}\n",
         foot, ground, jump, jumpAt, angle, rootJump, gaps, sprints, runFrames, runMin, wrong, parries, combo);
-    if (wrong != 0 || parries != (row == 1 ? 0 : 1) || !damaged || combo.Length == 0)
+    if (wrong != 0 || parries != 1 || !damaged || combo.Length == 0)
         log.AppendLine("FAIL: hand, parry, guard or attack coverage on " + names[row]);
-    if (row == 1 && (runFrames == 0 || sprints != runFrames || !combo.StartsWith("DW_Right:R DW_Left:L")))
-        log.AppendLine("FAIL: dual sprint or alternating attacks");
+    if (row == 1 && (runFrames == 0 || sprints != 0 || !combo.StartsWith("DualWield_Attack_01_R:R " +
+        "DualWield_Attack_01_L:L DualWield_Attack_02_R:R DualWield_Attack_03_L:L DualWield_Attack_01_R:R")))
+        log.AppendLine("FAIL: dual attack movement lock or alternating hands");
+    if (row == 1)
+    {
+        log.AppendLine("Dual handoffs=" + handoffs + " peak chest-local hand step=" + worstHandoff.ToString("F3") + "m");
+        if (handoffs < 3) log.AppendLine("FAIL: missing rapid dual transitions");
+    }
     for (int c = 0; c < cols; c++)
         if (quality[row, c] == 0) log.AppendLine("NO POSE " + poses[c]);
 };
@@ -295,14 +310,27 @@ tick = delegate
             advance(0);
         }
 
-        bool dual = row == 1, spear = row == 0 || row >= 4, padFirst = row % 2 == 0;
+        bool dual = row == 1, spear = row == 0 || row >= 4, padFirst = row % 2 == 0 ||
+            (row == 1 && UnityEditor.SessionState.GetBool("styles.dualMouseParry", false));
         float dt = now - since;
-        bool trans = anim.IsInTransition(layer);
-        var info = trans ? anim.GetNextAnimatorStateInfo(layer) : anim.GetCurrentAnimatorStateInfo(layer);
+        int actionLayer = layer;
+        bool trans = anim.IsInTransition(actionLayer);
+        var info = trans ? anim.GetNextAnimatorStateInfo(actionLayer) : anim.GetCurrentAnimatorStateInfo(actionLayer);
         string state;
         if (!labels.TryGetValue(info.shortNameHash, out state)) state = info.shortNameHash.ToString();
         bool attacking = at.IsAttacking, busy = anim.GetBool("isInteracting"), blocking = pm.isBlocking;
         string hand = pm.isUsingLeftHand ? "L" : "R";
+        if (dual && bones[3])
+        {
+            bool chaining = wasAttack && attacking && state != last && deltaFrames == 1;
+            if (chaining) handoffs++;
+            for (int i = 0; i < 2; i++)
+            {
+                var point = bones[3].InverseTransformPoint(bones[4+i].position);
+                if (chaining) worstHandoff = UnityEngine.Mathf.Max(worstHandoff, UnityEngine.Vector3.Distance(priorHands[i],point));
+                priorHands[i] = point;
+            }
+        }
         var rc = slots.rightHandDamageCollider ? slots.rightHandDamageCollider.GetComponent<UnityEngine.Collider>() : null;
         var lc = slots.leftHandDamageCollider ? slots.leftHandDamageCollider.GetComponent<UnityEngine.Collider>() : null;
         string open = (rc && rc.enabled && rc.gameObject.activeInHierarchy ? "R" : "") +
@@ -359,7 +387,11 @@ tick = delegate
                 float best = 999;
                 foreach (var ray in UnityEngine.Physics.RaycastAll(probe, UnityEngine.Vector3.down, 1.6f, ~0, UnityEngine.QueryTriggerInteraction.Ignore))
                     if (!ray.collider.transform.IsChildOf(root) && ray.distance < best) best = ray.distance;
-                if (best < 999) ground = UnityEngine.Mathf.Min(ground, bones[b].position.y - probe.y + best);
+                if (best < 999 && bones[b].position.y - probe.y + best < ground)
+                {
+                    ground = bones[b].position.y - probe.y + best;
+                    lowPose = state + " n=" + info.normalizedTime.ToString("F2") + " phase=" + phase;
+                }
             }
         }
         lastPos = root.position;
@@ -511,11 +543,11 @@ tick = delegate
             }
             if (started)
             {
-                attack = now - edge < .115f;
-                if (dual && attacking && info.normalizedTime > .09f) shot(6, open != "" ? 2 : 1);
-                if (!dual && (pm.isParrying || state.Contains("Parry")) && info.normalizedTime > .05f)
+                attack = now - edge < (dual ? 1.05f : .115f);
+                if (dual && (attacking || open != "" || at.HasBufferedAttack)) trace("FAIL: cross-block parry queued a swing");
+                if ((pm.isParrying || state.Contains("Parry")) && info.normalizedTime > .05f)
                     shot(6, pm.isParrying && info.normalizedTime > .16f ? 2 : 1);
-                if (now - edge > .34f && !busy && !attacking && blocking)
+                if (now - edge > (dual ? 1.18f : .34f) && !busy && !attacking && blocking)
                 {
                     trace("post action guard=" + blocking);
                     guard = false;
@@ -535,7 +567,7 @@ tick = delegate
             usePad = true;
             float speed = rb.linearVelocity.magnitude;
             if (dt > .21f && speed > .5f && !busy) shot(7, pm.isSprinting ? 2 : 1);
-            if (dual && dt > .38f && dt < 2.35f)
+            if (dual && dt > .38f && dt < 4.75f)
             {
                 if (now >= edge || presses == 0)
                 {
@@ -547,12 +579,13 @@ tick = delegate
                 usePad = presses % 2 == 0;
                 if (attacking)
                 {
+                    if (!at.AttackControlsMovement) trace("FAIL: swing lost movement ownership");
                     runFrames++;
                     if (pm.isSprinting) sprints++;
                     runMin = UnityEngine.Mathf.Min(runMin, speed);
                 }
             }
-            if (dt > (dual ? 2.45f : .53f))
+            if (dt > (dual ? 4.85f : .53f))
             {
                 advance(7);
                 run = attack = false;

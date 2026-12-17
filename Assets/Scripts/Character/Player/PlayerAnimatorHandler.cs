@@ -21,7 +21,6 @@ namespace BON
         [Min(0)] [SerializeField] private float _locomotionDampTime = 0.08f;
         [Min(0.01f)] [SerializeField] private float _crouchBlendTime = 0.18f;
         private int _crouchLayer = -1;
-        private int _dualReadyLayer = -1;
         private int _crouchUpperLayer = -1;
         private static readonly int CrouchStride = Animator.StringToHash("CrouchStride");
         private static readonly int CrouchAmount = Animator.StringToHash("CrouchAmount");
@@ -41,6 +40,7 @@ namespace BON
         [Tooltip("Time for the legs to turn toward a new travel direction")]
         [Min(0.01f)] [SerializeField] private float _crouchTwistBlendTime = 0.12f;
         private int _crouchGait = CrouchGaitRules.None;
+        private Vector2 _presentedGait;
         private float _crouchTwist;
         private Transform _hipsBone, _spineBone;
         private Transform _leftUpperArm, _leftForearm, _leftHand;
@@ -134,6 +134,8 @@ namespace BON
         private int _jumpSpeedHash;
         private Transform _leftFoot;
         private Transform _rightFoot;
+        private Transform _leftToes, _rightToes;
+        private Transform _leftToeTip, _rightToeTip;
 
         private bool _spearGuard, _spearCharge;
         private float _supportWeight;
@@ -167,7 +169,6 @@ namespace BON
             _jumpOverrideLayer = animator.GetLayerIndex("Override");
             _chargeLayer = animator.GetLayerIndex("Heavy Charge");
             _crouchLayer = animator.GetLayerIndex("Crouch Locomotion");
-            _dualReadyLayer = animator.GetLayerIndex("Dual Ready Stance");
             _relaxedLayer = animator.GetLayerIndex("Relaxed Locomotion");
             _crouchUpperLayer = animator.GetLayerIndex("Crouch Upper Body");
             _guardRightLayer = animator.GetLayerIndex("Guard Right");
@@ -183,6 +184,10 @@ namespace BON
             {
                 _leftFoot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
                 _rightFoot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+                _leftToes = animator.GetBoneTransform(HumanBodyBones.LeftToes);
+                _rightToes = animator.GetBoneTransform(HumanBodyBones.RightToes);
+                _leftToeTip = _leftToes && _leftToes.childCount > 0 ? _leftToes.GetChild(0) : null;
+                _rightToeTip = _rightToes && _rightToes.childCount > 0 ? _rightToes.GetChild(0) : null;
                 _hipsBone = animator.GetBoneTransform(HumanBodyBones.Hips);
                 _spineBone = animator.GetBoneTransform(HumanBodyBones.Spine);
                 _leftUpperArm = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
@@ -226,7 +231,6 @@ namespace BON
             ClearAttackCharge();
             ClearGuardPresentation();
             if (animator != null && _crouchLayer >= 0) animator.SetLayerWeight(_crouchLayer, 0f);
-            if (animator != null && _dualReadyLayer >= 0) animator.SetLayerWeight(_dualReadyLayer, 0f);
             if (animator != null && _crouchUpperLayer >= 0) animator.SetLayerWeight(_crouchUpperLayer, 0f);
         }
 
@@ -236,6 +240,7 @@ namespace BON
             if (animator != null && animator.enabled && animator.isHuman && playerManager != null)
             {
                 ApplyCrouchTwist();
+                GroundCrouchPose();
                 ApplySheathedElbowBend();
                 if (playerInventory.HasSpear) AlignSupportHand();
                 else _supportWeight = 0f;
@@ -297,6 +302,31 @@ namespace BON
             Vector3 target = prop.transform.position + prop.transform.up * spacing - offset;
             BlendGuardArm(_leftUpperArm, _leftForearm, _leftHand, target,
                 -playerManager.transform.right - Vector3.up, _leftHand.rotation, weight);
+        }
+
+        // The blended Humanoid pose can raise both feet even when each clip is grounded.
+        // Shift the skeleton as a unit, leaving the swing leg and physics body alone.
+        private void GroundCrouchPose()
+        {
+            if (_crouchLayer < 0 || !_hipsBone || !_leftFoot || !_rightFoot || !playerLocomotion ||
+                !playerManager.isGrounded || playerManager.isAirborne || playerStats.isDead ||
+                animator.GetBool("isInteracting")) return;
+            float weight = animator.GetLayerWeight(_crouchLayer);
+            if (weight <= .001f) return;
+
+            float support = Mathf.Min(_leftFoot.position.y - animator.leftFeetBottomHeight,
+                                      _rightFoot.position.y - animator.rightFeetBottomHeight);
+            if (_leftToes) support = Mathf.Min(support, _leftToes.position.y);
+            if (_rightToes) support = Mathf.Min(support, _rightToes.position.y);
+            // At push-off the end of the toe can be several centimetres below its pivot.
+            if (_leftToeTip) support = Mathf.Min(support, _leftToeTip.position.y);
+            if (_rightToeTip) support = Mathf.Min(support, _rightToeTip.position.y);
+
+            // The motor probes ahead. Don't follow a different stair before the body reaches it.
+            float root = playerManager.transform.position.y;
+            float floor = root + Mathf.Clamp(playerLocomotion.GroundHeight - root, -.025f, .025f);
+            float correction = Mathf.Clamp(floor - support, -.18f, .055f);
+            _hipsBone.position += Vector3.up * (correction * weight);
         }
 
         private void ApplySheathedElbowBend()
@@ -421,14 +451,19 @@ namespace BON
 
         public void StopLocomotionAnimation()
         {
-            // Bypass gait damping so a sprint cannot bleed into the attack blend.
-            animator.SetFloat(vertical, 0f);
-            animator.SetFloat(horizontal, 0f);
+            // No new movement input. Let the outgoing pose fade under the opener
+            // before clearing the base tree, so a running leg never pops to idle.
+            if (!playerAttacker.PreserveEntryPose)
+            {
+                animator.SetFloat(vertical, 0f);
+                animator.SetFloat(horizontal, 0f);
+            }
             animator.SetFloat(CrouchVertical, 0f);
             animator.SetFloat(CrouchHorizontal, 0f);
             animator.SetFloat(CrouchAmount, 0f);
             _crouchStopRemaining = 0f;
             _crouchGait = CrouchGaitRules.None;
+            _presentedGait = Vector2.zero;
             if (_crouchUpperLayer >= 0) animator.SetFloat(CrouchStride, 0f);
         }
 
@@ -587,15 +622,14 @@ namespace BON
             if (_crouchLayer < 0) return;
             // Borrow crouch idle under the guard without changing the collider or movement speed.
             bool stationaryGuard = _guardHand != BlockingHand.None && localMovement.sqrMagnitude == 0f;
-            bool mobileSwing = playerAttacker != null && playerAttacker.IsMobileAttack;
-            bool idleReady = localMovement.sqrMagnitude == 0f && (mobileSwing || (_weaponSlots != null && _weaponSlots.OneHandReady));
+            bool idleReady = localMovement.sqrMagnitude == 0f && _weaponSlots != null && _weaponSlots.OneHandReady;
             float targetWeight = crouching || stationaryGuard ? 1f : idleReady ? .5f : 0f;
             // The style flinches start at the ready stance, not the deep legacy guard.
             if (stationaryGuard && !crouching && (playerInventory.IsDualWielding || playerInventory.HasSpear))
                 targetWeight = .5f;
-            if (playerStats.isDead || playerManager.isAirborne || (animator.GetBool("isInteracting") && !mobileSwing)) targetWeight = 0f;
-            // One gait at a time: the gait parameters point straight at a single clip and
-            // the leg twist (LateUpdate) turns its stride toward the real travel direction.
+            if (playerStats.isDead || playerManager.isAirborne || animator.GetBool("isInteracting")) targetWeight = 0f;
+            // Settle on one cardinal clip. Only the handoff crosses between poses;
+            // LateUpdate turns the legs the rest of the way toward travel.
             float amount = Mathf.Clamp01(new Vector2(localMovement.x, localMovement.z).magnitude);
             float twistTarget = 0f;
             if (amount > 0.1f)
@@ -606,14 +640,26 @@ namespace BON
             }
             // Opposing keys can cancel for a frame. Hold only the visual stride,
             // never the physics input, until the player has actually stopped.
-            if (amount > 0.01f && crouching) _crouchStopRemaining = CrouchStopGrace;
+            if (amount > 0.01f && (crouching || _guardHand != BlockingHand.None)) _crouchStopRemaining = CrouchStopGrace;
             else _crouchStopRemaining = Mathf.Max(0f, _crouchStopRemaining - delta);
-            bool holdStride = crouching && amount <= 0.01f && _crouchStopRemaining > 0f;
+            bool holdStride = (crouching || stationaryGuard) && amount <= 0.01f && _crouchStopRemaining > 0f;
+            if (holdStride && stationaryGuard && !crouching) targetWeight = 0f;
             if (!holdStride) animator.SetFloat(CrouchAmount, amount, _locomotionDampTime, delta);
             float stride = animator.GetFloat(CrouchAmount);
             if (amount <= 0.01f && stride <= 0.01f) _crouchGait = CrouchGaitRules.None;
             int gait = _crouchGait == CrouchGaitRules.None ? CrouchGaitRules.Forward : _crouchGait;
-            float gaitRadians = CrouchGaitRules.GaitAngle(gait) * Mathf.Deg2Rad;
+            float targetAngle = CrouchGaitRules.GaitAngle(gait) * Mathf.Deg2Rad;
+            var target = new Vector2(Mathf.Sin(targetAngle), Mathf.Cos(targetAngle));
+            // Move along the chord, not around the circle: reversing should not
+            // insert a sideways step. Start immediately when no stride is visible.
+            if (stride <= .01f || animator.GetLayerWeight(_crouchLayer) <= .001f)
+                _presentedGait = target;
+            else
+                _presentedGait = Vector2.MoveTowards(_presentedGait, target,
+                    Mathf.Sqrt(2f) * Mathf.Max(0f, delta) / Mathf.Max(.01f, _crouchTwistBlendTime));
+            float gaitRadians = Mathf.Atan2(_presentedGait.x, _presentedGait.y);
+            // Preserve stride around corners; only a reversal passes near zero.
+            stride *= Mathf.Clamp01(_presentedGait.magnitude * Mathf.Sqrt(2f));
             animator.SetFloat(CrouchHorizontal, Mathf.Sin(gaitRadians) * stride);
             animator.SetFloat(CrouchVertical, Mathf.Cos(gaitRadians) * stride);
             float authored = gait % 2 == 0 ? _crouchWalkAnimSpeed : _crouchStrafeAnimSpeed;
@@ -622,11 +668,6 @@ namespace BON
             float weight = Mathf.MoveTowards(animator.GetLayerWeight(_crouchLayer), targetWeight,
                 Mathf.Max(0f, delta) / Mathf.Max(0.01f, _crouchBlendTime));
             animator.SetLayerWeight(_crouchLayer, weight);
-            // Dual Wield Legs replaces the base ready pose through recovery. Restore
-            // its synchronized lower half only while that overlay owns the legs.
-            if (_dualReadyLayer >= 0)
-                animator.SetLayerWeight(_dualReadyLayer, playerAttacker != null && playerAttacker.HasDualLegOverlay
-                    ? Mathf.Min(weight, .5f) : 0f);
             if (_crouchUpperLayer >= 0)
             {
                 // Blend forward/backward directly; only speed can select idle.
@@ -736,7 +777,7 @@ namespace BON
             float transitionDuration = 0.2f, float normalizedTimeOffset = float.NegativeInfinity)
         {
             if (playerManager != null) playerManager.isParrying = false;
-            if (targetAnim != "Roll" && playerLocomotion != null) playerLocomotion.EndRollMotion();
+            if (targetAnim != "Roll" && targetAnim != "Backstep" && playerLocomotion != null) playerLocomotion.EndRollMotion();
             if (isInteracting) _guardHand = _shieldHand = BlockingHand.None;
             if (targetAnim != "Land" && playerLocomotion != null)
                 playerLocomotion.InterruptLandingRecovery();
@@ -1006,7 +1047,6 @@ namespace BON
             if (playerManager == null || playerStats.isDead || !animator.GetBool("isInteracting"))
                 return;
 
-            if (playerAttacker != null && playerAttacker.IsMobileAttack) return;
 
             // While airborne, physics (gravity + HandleFalling) owns the rigidbody
             if (playerManager.isAirborne)
